@@ -18,7 +18,7 @@ export interface NestingClient {
   ): Promise<DxfPartsResult>;
   /** DXF 2000/2018 – zápis probíhá ve workeru. */
   writeDxf(request: DxfExportRequest): Promise<ExportFile[]>;
-  /** Okamžitě ukončí worker (běžící `nest` skončí chybou) a připraví nový. */
+  /** Okamžitě ukončí worker. Nový vznikne až při dalším požadavku. */
   abort(): void;
   /** Ukončí worker natrvalo. */
   dispose(): void;
@@ -32,73 +32,64 @@ export class NestingAbortedError extends Error {
 }
 
 export function createNestingClient(): NestingClient {
-  let worker: Worker;
-  let remote: Comlink.Remote<NestingService>;
-  let rejectRunning: ((e: Error) => void) | null = null;
-  /** Čekající import a export – po ukončení workeru se jinak nikdy nevyřeší. */
-  const pending = new Set<(e: Error) => void>();
-  const tracked = <T>(call: () => Promise<T>) =>
-    new Promise<T>((resolve, reject) => {
-      pending.add(reject);
-      call()
-        .then(resolve, reject)
-        .finally(() => pending.delete(reject));
-    });
-  /** Odmítne běžící výpočet i čekající import a export. */
-  const rejectAll = (error: () => Error) => {
-    rejectRunning?.(error());
-    rejectRunning = null;
-    for (const reject of pending) reject(error());
+  type Remote = Comlink.Remote<NestingService>;
+  let active: { worker: Worker; remote: Remote } | null = null;
+  let disposed = false;
+  const pending = new Set<(reason: Error) => void>();
+
+  const shutdown = (error: Error) => {
+    const previous = active;
+    active = null;
+    previous?.worker.terminate();
+    for (const reject of pending) reject(error);
     pending.clear();
   };
 
-  const start = () => {
-    const w = new Worker(new URL('./nesting.worker.ts', import.meta.url), { type: 'module' });
-    // Pád workeru (nenačtený skript, nedostatek paměti, nepřenositelná zpráva)
-    // by jinak nechal volání čekat navždy: odmítnout je a založit nový worker.
+  const connect = (): Remote => {
+    if (disposed) throw new NestingAbortedError();
+    if (active) return active.remote;
+    const worker = new Worker(new URL('./nesting.worker.ts', import.meta.url), { type: 'module' });
+    // Chybějící skript se nesmí znovu načítat ve smyčce bez zásahu uživatele.
     const crashed = (e: Event) => {
-      if (w !== worker) return;
+      if (worker !== active?.worker) return;
       const detail = e instanceof ErrorEvent && e.message ? ` (${e.message})` : '';
-      w.terminate();
-      rejectAll(() => new Error(`Výpočetní vlákno selhalo${detail}. Zkuste akci zopakovat.`));
-      start();
+      shutdown(new Error(`Výpočetní vlákno selhalo${detail}. Zkuste akci zopakovat.`));
     };
-    w.addEventListener('error', crashed);
-    w.addEventListener('messageerror', crashed);
-    worker = w;
-    remote = Comlink.wrap<NestingService>(w);
+    worker.addEventListener('error', crashed);
+    worker.addEventListener('messageerror', crashed);
+    active = { worker, remote: Comlink.wrap<NestingService>(worker) };
+    return active.remote;
   };
-  start();
+
+  const tracked = <T>(call: (remote: Remote) => Promise<T>) =>
+    new Promise<T>((resolve, reject) => {
+      const result = call(connect());
+      pending.add(reject);
+      result.then(resolve, reject).finally(() => pending.delete(reject));
+    });
 
   return {
     nest(input, onProgress) {
-      return new Promise<NestOutcome>((resolve, reject) => {
-        rejectRunning = reject;
-        remote
-          .nest(input, onProgress ? Comlink.proxy(onProgress) : undefined)
-          .then(resolve, reject)
-          .finally(() => {
-            if (rejectRunning === reject) rejectRunning = null;
-          });
-      });
+      return tracked<NestOutcome>((remote) =>
+        remote.nest(input, onProgress ? Comlink.proxy(onProgress) : undefined),
+      );
     },
-    stop() {
-      return remote.stop();
+    async stop() {
+      // Při pádu se chyba zobrazí z běžícího nest(). Stop nesmí spustit další worker.
+      if (active) await tracked((remote) => remote.stop()).catch(() => undefined);
     },
     importDrawing(fileName, data, opts) {
-      return tracked(() => remote.importDrawing(fileName, data, opts));
+      return tracked((remote) => remote.importDrawing(fileName, data, opts));
     },
     writeDxf(request) {
-      return tracked(() => remote.writeDxf(request));
+      return tracked((remote) => remote.writeDxf(request));
     },
     abort() {
-      worker.terminate();
-      rejectAll(() => new NestingAbortedError());
-      start();
+      shutdown(new NestingAbortedError());
     },
     dispose() {
-      worker.terminate();
-      rejectAll(() => new NestingAbortedError());
+      disposed = true;
+      shutdown(new NestingAbortedError());
     },
   };
 }

@@ -44,7 +44,8 @@ ani zvláštní hlavičky (SharedArrayBuffer se nepoužívá).
 
 1. **Díly** – přetáhněte soubory CSV, DXF nebo DWG do pole _Díly z CSV, DXF
    nebo DWG_ (lze víc souborů najednou), nebo je přidejte ručně v tabulce
-   dílů. CSV nahradí seznam dílů, díly z DXF a DWG se přidají. U každého dílu zadáte
+   dílů. CSV nahradí seznam dílů, pokud obsahuje alespoň jeden platný díl.
+   Díly z DXF a DWG se přidají. U každého dílu zadáte
    počet kusů a povolené natočení. Řádek _Hromadně_ nad tabulkou nastaví
    rotaci, počet, materiál nebo tloušťku všem dílům, nebo jen vybraným
    (zaškrtávací pole, Shift + klik vybere rozsah); vyplněná pole se použijí,
@@ -67,9 +68,13 @@ ani zvláštní hlavičky (SharedArrayBuffer se nepoužívá).
    (`…-tabule-01-10x.dxf`), v CSV ve sloupcích _opakování_ a _počet celkem_
    a v tisku v záhlaví stránky. Nevyužité
    zbytky tabulí lze uložit do skladu – při dalším výpočtu se použijí
-   přednostně.
+   přednostně. Spotřebu zbytků potvrdíte při ukládání nových zbytků. Pokud
+   žádný další využitelný zbytek nevznikl, použijte _Odepsat spotřebované
+   zbytky_. Samotný přepočet stav skladu nemění.
 
 Projekt jde uložit a načíst jako JSON (_Uložit jako JSON_, _Načíst JSON_).
+Když prohlížeč nemůže ukládat změny, zobrazí se v panelu _Projekt_ upozornění.
+V takovém případě před zavřením stránky uložte projekt jako JSON.
 
 ### Režimy skládání
 
@@ -78,8 +83,8 @@ Projekt jde uložit a načíst jako JSON (_Uložit jako JSON_, _Načíst JSON_).
 - **Tvarový** (no-fit polygon + genetický algoritmus) – skládá podle
   skutečného obrysu, díly do sebe zapadají, malé díly se vkládají i do
   otvorů větších dílů. Nejdřív okamžitě vrátí obdélníkový výsledek, pak ho
-  vylepšuje až do časového limitu; výsledek nikdy není horší než
-  obdélníkový.
+  vylepšuje až do časového limitu. Už první plán respektuje zadaný krok
+  volného natočení.
 
 ## Formát CSV
 
@@ -151,7 +156,8 @@ jako TEXT na své hladině; CAM je zobrazí svým písmem.
 
 Po změně role se díly ze všech načtených výkresů hned načtou znovu – bez
 nového nahrání souboru. Ruční úpravy dílů (název, počet, natočení, materiál,
-tloušťka) zůstanou; díly se párují podle polohy ve výkresu. Díl, který
+tloušťka) zůstanou u jednotlivých kopií podle jejich polohy ve výkresu.
+Kopie s odlišnými úpravami zůstanou v samostatných řádcích. Díl, který
 uživatel odebral, se nevrátí. Volba se pamatuje podle názvu hladiny
 a použije se i pro další výkresy. Výkresy samotné se do projektu neukládají –
 po obnovení stránky je pro změnu rolí potřeba výkres nahrát znovu.

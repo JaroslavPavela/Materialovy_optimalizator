@@ -120,10 +120,7 @@ export function FileDrop() {
 
   const load = async (list: FileList | null) => {
     if (!list || list.length === 0) return;
-    const files = await Promise.all(
-      [...list].map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })),
-    );
-    await importFiles(files);
+    await importFiles([...list]);
     // Výkres s chybami: hlášení hned v okně (znovu ho otevře tlačítko).
     const reports = useAppStore.getState().importReports;
     if (reports.some((r) => r.kind !== 'csv' && r.errors.length > 0)) setDialogOpen(true);
@@ -178,9 +175,9 @@ export function FileDrop() {
         ))}
       </fieldset>
       <p className="muted hint">
-        CSV nahradí seznam dílů, díly z DXF a DWG se přidají. Při více dílech v souboru se díl
-        pojmenuje podle textu uvnitř obrysu (největší písmo); stejné díly se stejným textem se
-        sečtou.
+        CSV s alespoň jedním platným dílem nahradí seznam dílů. Díly z DXF a DWG se přidají. Při
+        více dílech v souboru se díl pojmenuje podle textu uvnitř obrysu (největší písmo); stejné
+        díly se stejným textem se sečtou.
       </p>
       <LayerRolesTable />
       {reports.map((r, i) =>

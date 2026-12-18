@@ -109,13 +109,7 @@ function attachNotes(
   const boxInside = (corners: readonly Point[], i: number) => {
     if (!corners.every((p) => inBox(p, bboxes[i]!))) return false;
     const ring = ringOf(i);
-    if (!corners.every((p) => pointInRing(p, ring) || pointRingDistance(p, ring) <= tol)) {
-      return false;
-    }
-    return corners.every((p, k) => {
-      const q = corners[(k + 1) % corners.length]!;
-      return !ring.some((c, j) => crossesProperly(p, q, c, ring[(j + 1) % ring.length]!, tol));
-    });
+    return corners.every((p, k) => lineInside(p, corners[(k + 1) % corners.length]!, ring, tol));
   };
   const index = new RectIndex(bboxes);
   for (const t of texts) {
@@ -136,21 +130,41 @@ function attachNotes(
   };
 }
 
-/** Úsečky `a–b` a `c–d` se protínají uvnitř obou (dotyk ani překryv ne). */
-function crossesProperly(a: Point, b: Point, c: Point, d: Point, tol: number): boolean {
-  const side = (p: Point, q: Point, r: Point) => {
-    const len = Math.hypot(q.x - p.x, q.y - p.y);
-    // Vzdálenost bodu r od přímky p–q se znaménkem.
-    return len === 0 ? 0 : ((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)) / len;
+/** Rozdělení i ve vrcholech a na koncích společných hran odliší dotyk od průchodu ven. */
+function lineInside(a: Point, b: Point, ring: Ring, tol: number): boolean {
+  const inside = (p: Point) => pointInRing(p, ring) || pointRingDistance(p, ring) <= tol;
+  if (!inside(a) || !inside(b)) return false;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length <= EPS) return true;
+  const cuts = [0, 1];
+  const side = (p: Point) => (dx * (p.y - a.y) - dy * (p.x - a.x)) / length;
+  const add = (x: number, y: number) => {
+    const t = ((x - a.x) * dx + (y - a.y) * dy) / (length * length);
+    if (t > 0 && t < 1) cuts.push(t);
   };
-  const d1 = side(c, d, a);
-  const d2 = side(c, d, b);
-  const d3 = side(a, b, c);
-  const d4 = side(a, b, d);
-  return (
-    ((d1 > tol && d2 < -tol) || (d1 < -tol && d2 > tol)) &&
-    ((d3 > tol && d4 < -tol) || (d3 < -tol && d4 > tol))
-  );
+  for (let i = 0; i < ring.length; i++) {
+    const c = ring[i]!;
+    const d = ring[(i + 1) % ring.length]!;
+    const u = side(c);
+    const v = side(d);
+    if (Math.abs(u) <= EPS) add(c.x, c.y);
+    if (u * v < 0) {
+      const f = u / (u - v);
+      add(c.x + f * (d.x - c.x), c.y + f * (d.y - c.y));
+    }
+  }
+  cuts.sort((x, y) => x - y);
+  // Mezi sousedními průsečíky se poloha vůči hranici nemění.
+  for (let i = 1; i < cuts.length; i++) {
+    const lo = cuts[i - 1]!;
+    const hi = cuts[i]!;
+    if ((hi - lo) * length <= EPS) continue;
+    const mid = (lo + hi) / 2;
+    if (!inside({ x: a.x + mid * dx, y: a.y + mid * dy })) return false;
+  }
+  return true;
 }
 
 /** Oblast připravená pro test, zda v ní leží segment. */
@@ -174,20 +188,7 @@ function segmentInside(s: DxfSegment, r: RegionTest, tol: number): boolean {
     (pointInRing(p, ring) || pointRingDistance(p, ring) <= tol);
   if (!inside(s.a) || !inside(s.b) || !inside(segmentMidpoint(s.a, s.b, s.bulge))) return false;
   const pts = [s.a, ...approximateSegment(s.a, s.b, s.bulge, tol / 2)];
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const p = pts[i]!;
-    const q = pts[i + 1]!;
-    const lo = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y) };
-    const hi = { x: Math.max(p.x, q.x), y: Math.max(p.y, q.y) };
-    for (let k = 0; k < ring.length; k++) {
-      const c = ring[k]!;
-      const d = ring[(k + 1) % ring.length]!;
-      if (Math.max(c.x, d.x) < lo.x || Math.min(c.x, d.x) > hi.x) continue;
-      if (Math.max(c.y, d.y) < lo.y || Math.min(c.y, d.y) > hi.y) continue;
-      if (crossesProperly(p, q, c, d, tol)) return false;
-    }
-  }
-  return true;
+  return pts.slice(1).every((p, i) => lineInside(pts[i]!, p, ring, tol));
 }
 
 /**
@@ -363,7 +364,7 @@ export function partsFromDxf(
       errors: read.errors,
     };
   }
-  const layers = drawingLayers(read.segments, read.texts);
+  const layers = drawingLayers(read.segments, read.texts, read.invalidPolylines);
   const filter = opts.layer;
   const roles = opts.layerRoles;
   const usedLayer = (layer: string) =>
@@ -375,8 +376,26 @@ export function partsFromDxf(
     if (layerRole(roles, s.layer) === 'attach') attached.push(s);
     else segments.push(s);
   }
+  const invalid = (read.invalidPolylines ?? []).filter(
+    (v) => usedLayer(v.layer) && layerRole(roles, v.layer) !== 'attach',
+  );
+  if (invalid.some((v) => v.points.length === 0)) {
+    // Bez jediného bodu nejde určit, kterému dílu by mohl chybět otvor.
+    return {
+      parts: [],
+      origins: [],
+      layers,
+      units: read.units,
+      warnings: read.warnings,
+      errors: [
+        ...read.errors,
+        'Polohu vadné křivky nelze určit. Před načtením dílů opravte výkres nebo vyřaďte příslušnou hladinu.',
+      ],
+    };
+  }
   const built = buildContours(segments, {
     ...opts,
+    invalidPoints: invalid.flatMap((v) => v.points),
     holeLayer: (layer) => layerRole(roles, layer) === 'inner',
   });
   const warnings = [...read.warnings, ...built.warnings];

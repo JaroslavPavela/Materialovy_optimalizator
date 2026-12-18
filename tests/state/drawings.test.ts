@@ -30,6 +30,43 @@ const drawing = (imported: ImportedPart[], memory: PartMemory = new Map()) => ({
 });
 
 describe('mergeReimport', () => {
+  it('páruje tisíce přesných i posunutých poloh v obráceném pořadí', () => {
+    const prev = Array.from({ length: 4000 }, (_, i) =>
+      at(`${i * 120},0,100,50`, part(String(i), 'A')),
+    );
+    const fresh = prev
+      .map((_, i) => at(`${i * 120 + (i % 2) * 0.1},0,100,50`, part('n' + i, 'B')))
+      .reverse();
+    const parts = prev.map(({ part }, i) => ({ ...part, quantity: i + 1 }));
+    const r = mergeReimport(parts, drawing(prev), fresh);
+    expect(r.parts.map((p) => [p.id, p.quantity])).toEqual(
+      parts.reverse().map((p) => [p.id, p.quantity]),
+    );
+    expect(r.memory.size).toBe(0);
+  });
+
+  it('přesná poloha má přednost před sousední a nesmí se použít dvakrát', () => {
+    const prev = at(A, part('a', 'díl'));
+    const r = mergeReimport([{ ...prev.part, quantity: 7 }], drawing([prev]), [
+      at('0.05,300,100,50', part('b', 'nový')),
+      at(A, part('c', 'původní')),
+    ]);
+    expect(r.parts.map((p) => [p.id, p.quantity])).toEqual([
+      ['b', 1],
+      ['a', 7],
+    ]);
+  });
+
+  it('při stejných ručně zadaných počtech se součet nezmenší', () => {
+    const prev = [at(A, part('a', 'A')), at(B, part('b', 'B'))];
+    const r = mergeReimport(
+      prev.map(({ part }) => ({ ...part, quantity: 7 })),
+      drawing(prev),
+      [at(A + '|' + B, part('c', 'A', { quantity: 2 }))],
+    );
+    expect(r.parts.map((p) => p.quantity)).toEqual([7, 7]);
+    expect(new Set(r.parts.map((p) => p.id)).size).toBe(2);
+  });
   const csv = part('csv-1', 'Police');
   const previous = [
     at(A, part('a-1', 'v-1')),

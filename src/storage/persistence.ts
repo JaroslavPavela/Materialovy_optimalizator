@@ -45,6 +45,29 @@ export async function initPersistence(
   store.getState().setLayerRoles(layerRolesFromJson(roles));
   await store.getState().setNotesFromAllLayers(notesFromAll === true, false);
   if (isDxfVersion(dxfVersion)) store.getState().setDxfVersion(dxfVersion);
+  store.setState({ autosave: 'ready' });
+
+  // Úspěšný zápis nastavení nesmí skrýt dřívější chybu uložení projektu.
+  const failedWrites = new Set<keyof ProjectStorage>();
+  const attempt = async (
+    key: keyof ProjectStorage,
+    task: () => Promise<void>,
+    retry?: () => void,
+  ) => {
+    try {
+      await task();
+      failedWrites.delete(key);
+      return true;
+    } catch (e) {
+      failedWrites.add(key);
+      retry?.();
+      console.warn('Automatické uložení selhalo:', key, e);
+      return false;
+    } finally {
+      const autosave = failedWrites.size ? 'error' : 'ready';
+      if (store.getState().autosave !== autosave) store.setState({ autosave });
+    }
+  };
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let projectDirty = false;
@@ -60,31 +83,30 @@ export async function initPersistence(
     const s = store.getState();
     const tasks: (() => Promise<boolean>)[] = [];
     // Po neúspěchu zůstane změna označená k uložení.
-    const attempt = (task: Promise<void>, failed: () => void) =>
-      task.then(
-        () => true,
-        (e: unknown) => {
-          failed();
-          console.warn('Uložení projektu selhalo:', e);
-          return false;
-        },
-      );
     if (projectDirty) {
       projectDirty = false;
       const file = toProjectFile(s, now());
       tasks.push(() =>
-        attempt(storage.saveLastProject(file), () => {
-          projectDirty = true;
-        }),
+        attempt(
+          'saveLastProject',
+          () => storage.saveLastProject(file),
+          () => {
+            projectDirty = true;
+          },
+        ),
       );
     }
     if (libraryDirty) {
       libraryDirty = false;
       const library = s.sheetLibrary;
       tasks.push(() =>
-        attempt(storage.saveSheetLibrary(library), () => {
-          libraryDirty = true;
-        }),
+        attempt(
+          'saveSheetLibrary',
+          () => storage.saveSheetLibrary(library),
+          () => {
+            libraryDirty = true;
+          },
+        ),
       );
     }
     writing = writing
@@ -103,30 +125,31 @@ export async function initPersistence(
   };
 
   const unsubscribe = store.subscribe((s, prev) => {
-    if (s.parts !== prev.parts || s.sheets !== prev.sheets || s.params !== prev.params) {
-      projectDirty = true;
-    }
-    if (s.sheetLibrary !== prev.sheetLibrary) libraryDirty = true;
+    const projectChanged =
+      s.parts !== prev.parts || s.sheets !== prev.sheets || s.params !== prev.params;
+    const libraryChanged = s.sheetLibrary !== prev.sheetLibrary;
+    if (projectChanged) projectDirty = true;
+    if (libraryChanged) libraryDirty = true;
     // Role hladin se mění zřídka (výběrem v seznamu) – uložit hned, bez prodlevy.
     if (s.layerRoles !== prev.layerRoles) {
       const roles = s.layerRoles;
-      writing = writing
-        .then(() => storage.saveLayerRoles(roles))
-        .catch((e: unknown) => console.warn('Uložení rolí hladin selhalo:', e));
+      writing = writing.then(async () => {
+        await attempt('saveLayerRoles', () => storage.saveLayerRoles(roles));
+      });
     }
     if (s.notesFromAllLayers !== prev.notesFromAllLayers) {
       const value = s.notesFromAllLayers;
-      writing = writing
-        .then(() => storage.saveNotesFromAllLayers(value))
-        .catch((e: unknown) => console.warn('Uložení volby textů selhalo:', e));
+      writing = writing.then(async () => {
+        await attempt('saveNotesFromAllLayers', () => storage.saveNotesFromAllLayers(value));
+      });
     }
     if (s.dxfVersion !== prev.dxfVersion) {
       const version = s.dxfVersion;
-      writing = writing
-        .then(() => storage.saveDxfVersion(version))
-        .catch((e: unknown) => console.warn('Uložení verze DXF selhalo:', e));
+      writing = writing.then(async () => {
+        await attempt('saveDxfVersion', () => storage.saveDxfVersion(version));
+      });
     }
-    if ((projectDirty || libraryDirty) && timer === null) {
+    if ((projectChanged || libraryChanged) && timer === null) {
       timer = setTimeout(write, AUTOSAVE_DELAY_MS);
     }
   });

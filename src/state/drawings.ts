@@ -1,5 +1,5 @@
 import type { DxfPartMode } from '../core/import/dxf-parts.ts';
-import { originsMatch, type DrawingLayer } from '../core/import/layers.ts';
+import { matchCopies, type DrawingLayer } from '../core/import/layers.ts';
 import type { Part } from '../core/model.ts';
 
 /** Díl z posledního importu výkresu a jeho poloha ve výkresu (klíč spárování). */
@@ -66,8 +66,7 @@ function applyEdits(part: Part, edits: PartEdits): Part {
 
 /**
  * Nahradí díly výkresu v seznamu `parts` novým načtením `fresh`. Díly se
- * párují podle polohy ve výkresu (`originsMatch` – společná kopie, tolerance
- * uzavřené mezery), ne podle názvu:
+ * párují po jednotlivých kopiích podle polohy s tolerancí uzavřené mezery:
  * - spárovaný díl převezme nový tvar a rozměry, ale zachová ID a ručně
  *   změněná pole (název, počet, natočení, materiál, tloušťku); rozdělí-li se
  *   sloučený díl, dostanou úpravy všechny části (další s novým ID),
@@ -82,41 +81,59 @@ export function mergeReimport(
   fresh: readonly ImportedPart[],
 ): { parts: Part[]; imported: ImportedPart[]; memory: PartMemory } {
   const memory = new Map(drawing.memory);
-  const byId = new Map(drawing.imported.map((p) => [p.part.id, p]));
-  const present = parts.flatMap((p) => {
-    const before = byId.get(p.id);
-    return before ? [{ origin: before.origin, current: p, before: before.part, used: false }] : [];
-  });
-  for (const { origin } of drawing.imported) {
-    if (!present.some((p) => p.origin === origin)) memory.set(origin, 'removed');
+  const current = new Map(parts.map((p) => [p.id, p]));
+  const byId = new Set<string>();
+  const owners = new Map<string, string>();
+  for (const { part, origin } of drawing.imported) {
+    byId.add(part.id);
+    const live = current.get(part.id);
+    const edits = live ? editsOf(live, part) : 'removed';
+    for (const key of origin.split('|')) {
+      memory.set(key, edits);
+      if (live) owners.set(key, part.id);
+    }
   }
-  const remembered = (origin: string) => {
-    for (const [key, value] of memory) if (originsMatch(key, origin)) return { key, value };
-    return null;
-  };
 
+  const copies = fresh.map((f) => f.origin.split('|'));
+  const matches = matchCopies(memory.keys(), new Set(copies.flat()));
   const merged: Part[] = [];
   const imported: ImportedPart[] = [];
-  for (const f of fresh) {
-    const matches = present.filter((p) => originsMatch(p.origin, f.origin));
-    const match = matches.find((p) => !p.used) ?? matches[0];
-    if (match) {
-      const id = match.used ? f.part.id : match.current.id;
-      match.used = true;
-      merged.push(applyEdits({ ...f.part, id }, editsOf(match.current, match.before)));
-      imported.push({ part: { ...f.part, id }, origin: f.origin });
-      continue;
+  const used = new Set(parts.filter((p) => !byId.has(p.id)).map((p) => p.id));
+  fresh.forEach(({ part }, i) => {
+    type Group = { origins: string[]; edits: PartEdits; owner?: string };
+    const groups = new Map<string | PartEdits, Group>();
+    for (const key of copies[i]!) {
+      const old = matches.get(key);
+      const edits = old === undefined ? {} : memory.get(old)!;
+      if (old !== undefined) memory.delete(old);
+      if (edits === 'removed') {
+        memory.set(key, 'removed');
+        continue;
+      }
+      // Ruční počet platí pro celou původní skupinu. Dva samostatně
+      // zadané počty proto nesmějí splynout ani při stejné hodnotě.
+      const signature =
+        edits.quantity !== undefined ? edits : JSON.stringify(Object.entries(edits));
+      let group = groups.get(signature);
+      if (!group) {
+        group = { origins: [], edits };
+        groups.set(signature, group);
+      }
+      group.origins.push(key);
+      const owner = old === undefined ? undefined : owners.get(old);
+      if (owner && !used.has(owner)) group.owner ??= owner;
     }
-    const memo = remembered(f.origin);
-    if (memo?.value === 'removed') continue;
-    if (memo) memory.delete(memo.key);
-    merged.push(memo ? applyEdits(f.part, memo.value) : f.part);
-    imported.push(f);
-  }
-  // Díly v seznamu, které nové načtení nevrátilo: zapamatovat úpravy.
-  for (const p of present) {
-    if (!p.used) memory.set(p.origin, editsOf(p.current, p.before));
-  }
+    let suffix = 0;
+    for (const { origins, edits, owner } of groups.values()) {
+      let id = owner ?? part.id;
+      while (used.has(id)) id = `${part.id}-${++suffix}`;
+      used.add(id);
+      const quantity = origins.length === copies[i]!.length ? part.quantity : origins.length;
+      const base = { ...part, id, quantity };
+      merged.push(applyEdits(base, edits));
+      imported.push({ part: base, origin: origins.join('|') });
+    }
+  });
 
   const inDrawing = (p: Part) => byId.has(p.id);
   const first = parts.findIndex(inDrawing);

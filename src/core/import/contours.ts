@@ -21,6 +21,8 @@ export interface SegmentLike {
 }
 
 export interface ContourOptions {
+  /** Známé body neplatných křivek, které se nesmí ztratit jako chybějící otvor. */
+  readonly invalidPoints?: readonly Point[];
   /** Koncové body blíž než tato vzdálenost (mm) se spojí. */
   readonly joinTol?: number;
   /** Mezery do této velikosti (mm) se uzavřou automaticky s varováním. */
@@ -363,7 +365,7 @@ export function buildContours(
   // Body chybné geometrie: díl, v jehož materiálu leží, se vynechá (chyběl by
   // mu např. nedokreslený otvor). Čára mezi dvěma uzavřenými obrysy díl nezničí.
   // Bod na hranici obrysu (do 2 × joinTol) se nepočítá.
-  const errorPoints: Point[] = [];
+  const errorPoints: Point[] = [...(opts.invalidPoints ?? [])];
   const onCycle = (n: number) => adj[n]!.some((i) => !bridge[i]);
   const openErrors = openChains.map((c) => {
     const p = pos[c[0]!.from]!;
@@ -504,12 +506,17 @@ export function buildContours(
     outer: d.outer.ring,
     holes: d.holes.filter((h) => bboxesOverlap(h.bbox, box)).map((h) => h.ring),
   });
+  const crossing = new Set<Shape>();
   for (const d of drafts) {
     for (const h of d.holes) {
       const out = polygonsArea(
         differencePolygons([{ outer: h.ring, holes: [] }], [{ outer: d.outer.ring, holes: [] }]),
       );
-      if (out > areaTol(h.ring)) d.broken ??= `otvor u bodu ${at(h.c[0]!)} přesahuje vnější obrys`;
+      if (out > areaTol(h.ring)) {
+        d.broken ??= `otvor u bodu ${at(h.c[0]!)} přesahuje vnější obrys`;
+        // V konkávním obrysu mohl otvor dostat rodiče, přesto zasahuje i do souseda.
+        if (holeLayer?.(h.layer)) crossing.add(h);
+      }
     }
     forOverlappingPairs(d.holes, (a, b) => {
       const both = polygonsArea(
@@ -522,31 +529,32 @@ export function buildContours(
   // Vynechaný vnitřní obrys, který zasahuje do materiálu dílu (kříží jeho
   // obrys), je chybně nakreslený otvor – díl se vyřadí, aby nevznikl bez něj.
   const orphanHoles: string[] = [];
-  contours.forEach((k, i) => {
-    if (!dropped[i]) return;
+  const toCheck = contours.filter((k, i) => dropped[i] || crossing.has(k));
+  const draftIndex = new RectIndex(toCheck.length ? drafts.map((d) => d.outer.bbox) : []);
+  const overlapTol = Math.max(AREA_EPS, joinTol * joinTol);
+  for (const k of toCheck) {
     const ring = { outer: k.ring, holes: [] };
-    // Levně: díl, jehož vrcholy leží zřetelně uvnitř kontury a do jehož
-    // obalového obdélníku nezasahuje žádný vrchol kontury (rámeček výkresu
-    // kolem dílů), hranici nekříží.
-    const surely = (d: Draft) =>
-      bboxInside(d.outer.bbox, k.bbox, 0) &&
-      d.outer.ring.every((p) => pointInRing(p, k.ring) && pointRingDistance(p, k.ring) > joinTol) &&
-      !k.ring.some((p) => bboxInside({ ...p, width: 0, height: 0 }, d.outer.bbox, joinTol));
-    const hit = drafts.find((d) => {
-      if (!bboxesOverlap(d.outer.bbox, k.bbox) || surely(d)) return false;
-      const tol = areaTol(k.ring) + areaTol(d.outer.ring);
+    let hit = crossing.has(k);
+    for (const j of draftIndex.query(k.bbox)) {
+      const d = drafts[j]!;
       // Díl celý uvnitř kontury (např. rámeček kolem dílu) hranici nekříží.
-      const whole = polygonsArea(intersectPolygons([{ outer: d.outer.ring, holes: [] }], [ring]));
-      if (whole >= d.outer.area - tol) return false;
-      return polygonsArea(intersectPolygons([materialNear(d, k.bbox)], [ring])) > tol;
-    });
-    if (hit) hit.broken ??= `otvor u bodu ${at(k.c[0]!)} přesahuje vnější obrys`;
-    else {
+      if (
+        bboxInside(d.outer.bbox, k.bbox, joinTol) &&
+        polygonsArea(differencePolygons([{ outer: d.outer.ring, holes: [] }], [ring])) <= overlapTol
+      )
+        continue;
+      // Rozhoduje lokální přesah. Obvod celé tabule by potlačil malé otvory.
+      const overlap = intersectPolygons([materialNear(d, k.bbox)], [ring]);
+      if (polygonsArea(overlap) <= overlapTol) continue;
+      hit = true;
+      d.broken ??= `otvor u bodu ${at(k.c[0]!)} přesahuje vnější obrys`;
+    }
+    if (!hit) {
       orphanHoles.push(
         `Kontura u bodu ${at(k.c[0]!)} na hladině „${k.layer}" (vnitřní obrys) neleží v materiálu žádného dílu – ignorována.`,
       );
     }
-  });
+  }
   report(warnings, orphanHoles, (n) => `Dalších ignorovaných vnitřních obrysů: ${n}.`);
   const duplicateOutlines = new Set<Draft>();
   forOverlappingPairs(

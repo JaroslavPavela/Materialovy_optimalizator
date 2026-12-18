@@ -5,9 +5,10 @@ import { download } from './download.ts';
 
 /** Nový projekt, uložení a načtení projektu jako JSON. */
 export function ProjectPanel() {
-  const importProjectJson = useAppStore((s) => s.importProjectJson);
+  const importProjectFile = useAppStore((s) => s.importProjectFile);
   const newProject = useAppStore((s) => s.newProject);
   const report = useAppStore((s) => s.projectReport);
+  const autosave = useAppStore((s) => s.autosave);
   const [confirming, setConfirming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
@@ -24,7 +25,7 @@ export function ProjectPanel() {
   const load = async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
-    importProjectJson(file.name, await file.text());
+    await importProjectFile(file);
   };
 
   return (
@@ -72,7 +73,17 @@ export function ProjectPanel() {
           }}
         />
       </div>
-      <p className="muted hint">Projekt se v prohlížeči ukládá automaticky.</p>
+      {autosave === 'ready' && (
+        <p className="muted hint">Projekt se v prohlížeči ukládá automaticky.</p>
+      )}
+      {(autosave === 'unavailable' || autosave === 'error') && (
+        <p className="errors" role="alert">
+          {autosave === 'unavailable'
+            ? 'Automatické ukládání není dostupné.'
+            : 'Automatické uložení změn selhalo.'}{' '}
+          Pro zálohu projektu použijte „Uložit jako JSON“.
+        </p>
+      )}
       {report && (
         <div
           className={!report.ok ? 'errors' : report.messages.length > 0 ? 'warnings' : ''}

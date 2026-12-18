@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NESTING_PARAMS, type NestingInput } from '../../../src/core/model.ts';
 import { nestRects } from '../../../src/core/nesting/maxrects.ts';
+import { parseProject, serializeProject } from '../../../src/core/project.ts';
+import { createNestingService } from '../../../src/worker/service.ts';
 import { nest, nestSteps, rectResultToNesting } from '../../../src/core/nesting/nest.ts';
 import { rectInvariantViolations, shapeInvariantViolations } from './invariants.ts';
 
@@ -16,6 +18,73 @@ const input: NestingInput = {
 };
 
 describe('nestSteps', () => {
+  it.each([45, 60, 180, 360])(
+    'krok %i° platí v průběhu, při zastavení i v konečném plánu',
+    async (freeRotationStep) => {
+      const job: NestingInput = {
+        parts: [{ ...input.parts[0]!, width: 100, height: 50, rotation: 'free', quantity: 1 }],
+        sheets: [{ ...input.sheets[0]!, width: 50, height: 100, margin: 0, stock: 1 }],
+        params: { ...input.params, spacing: 0, mode: 'shape', freeRotationStep },
+      };
+      const expected = freeRotationStep === 45 ? [90] : [];
+      const steps = nestSteps(job);
+      let next = steps.next();
+      expect(next.done).toBe(false);
+      while (!next.done) {
+        expect(next.value.best.layouts.flatMap((l) => l.placements.map((p) => p.rotation))).toEqual(
+          expected,
+        );
+        next = steps.next();
+      }
+      if (!next.value.ok) throw new Error(JSON.stringify(next.value.issues));
+      expect(next.value.result.metrics.placedCount).toBe(expected.length);
+      expect(next.value.result.layouts.flatMap((l) => l.placements.map((p) => p.rotation))).toEqual(
+        expected,
+      );
+      const service = createNestingService(async () => {});
+      const stopped = await service.nest(job, () => service.stop());
+      expect(stopped).toMatchObject({
+        ok: true,
+        stopped: true,
+        result: { metrics: { placedCount: expected.length } },
+      });
+    },
+  );
+
+  it.each([
+    [15, 15, 80, false],
+    [5, 5, 80, false],
+    [15, 15, 20, false],
+    [88, 88, 10, true],
+  ] as const)(
+    'druhý otvor z JSON (%i, %i, %i) smí do výpočtu pouze bez průniku',
+    (x, y, size, valid) => {
+      const box = (x: number, y: number, n: number) => [
+        { x, y, bulge: 0 },
+        { x: x + n, y, bulge: 0 },
+        { x: x + n, y: y + n, bulge: 0 },
+        { x, y: y + n, bulge: 0 },
+      ];
+      const shape = {
+        outer: box(0, 0, 100),
+        holes: [box(5, 5, 80).reverse(), box(x, y, size).reverse()],
+      };
+      const job = {
+        ...input,
+        parts: [{ ...input.parts[0]!, width: 100, height: 100, quantity: 1, shape }],
+      };
+      const parsed = parseProject(serializeProject(job, new Date()));
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      const first = nestSteps(parsed.project).next();
+      expect(first.done).toBe(!valid);
+      if (!valid)
+        expect(first.value).toMatchObject({
+          ok: false,
+          issues: [{ message: expect.stringContaining('překrývají') }],
+        });
+    },
+  );
+
   it('hlásí 16 kroků a výsledek je stejný jako nestRects s metrikami', () => {
     const steps = nestSteps(input);
     const progress = [];

@@ -201,14 +201,20 @@ describe('initPersistence', () => {
     const save = storage.saveLastProject;
     storage.saveLastProject = (f) => (failures-- > 0 ? Promise.reject(new Error('plno')) : save(f));
     const p = await initPersistence(storage);
+    expect(state().autosave).toBe('ready');
     state().addPart();
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS);
+    expect(state().autosave).toBe('error');
+    state().setDxfVersion('R12');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state().autosave).toBe('error');
     expect(data.projectWrites).toBe(0);
     await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
     expect(data.projectWrites).toBe(0);
     await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
     expect(data.projectWrites).toBe(1);
     expect((data.project as ProjectFile).parts).toHaveLength(1);
+    expect(state().autosave).toBe('ready');
     expect(warn).toHaveBeenCalledTimes(2);
     await p.dispose();
   });
@@ -221,6 +227,7 @@ describe('initPersistence', () => {
     state().addPart();
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 20 * RETRY_DELAY_MS);
     expect(warn).toHaveBeenCalledTimes(MAX_RETRIES);
+    expect(state().autosave).toBe('error');
     await p.dispose();
   });
 });

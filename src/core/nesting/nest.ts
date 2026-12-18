@@ -59,7 +59,7 @@ export interface NestOptions {
  *
  * Režim `shape`: nejdřív všech 16 kombinací MaxRects (rychlý první výsledek),
  * pak genetický optimalizátor nad tvarovým placerem až do časového limitu
- * nebo do ustálení – tvarový režim nikdy nedopadne hůř než obalové obdélníky.
+ * nebo do ustálení. Obě fáze respektují krok natočení tvarového režimu.
  */
 export function* nestSteps(
   input: NestingInput,

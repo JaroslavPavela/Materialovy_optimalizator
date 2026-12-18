@@ -42,15 +42,18 @@ export function NumberInput({
     const parsed = parseNumber(text);
     if (!parsed.ok) {
       if (parsed.empty && allowEmpty) {
+        setText('');
         setInvalid(false);
         if (value !== null && value !== undefined) onCommit(null);
         return;
       }
+      setText(format(value));
       setInvalid(true);
       return;
     }
     const v = parsed.value;
     if ((min !== undefined && v < min) || (integer && !Number.isInteger(v))) {
+      setText(format(value));
       setInvalid(true);
       return;
     }
@@ -64,10 +67,14 @@ export function NumberInput({
       inputMode="decimal"
       aria-label={label}
       aria-invalid={invalid}
+      title={invalid ? 'Neplatný vstup. Obnovena poslední platná hodnota.' : undefined}
       className={`num ${invalid ? 'invalid' : ''} ${className ?? ''}`}
       value={text}
       placeholder={placeholder}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setInvalid(false);
+        setText(e.target.value);
+      }}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') commit();

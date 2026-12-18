@@ -62,6 +62,10 @@ soubor se čte jako `název; šířka; výška; počet` a volitelně dál
 - Desetinná čárka i tečka (`12,5` i `12.5`). Mezery jako oddělovač tisíců
   jsou povolené (`1 250,5`). Pokud je oddělovač čárka, desetinná čísla
   s čárkou musí být v uvozovkách (`"12,5"`).
+- Neprázdné pole za posledním sloupcem hlavičky způsobí vynechání řádku
+  s chybou. Bez hlavičky platí stejné pravidlo za sedmým sloupcem.
+  Prázdná pole navíc na konci řádku nevadí.
+- Konce řádků LF, CRLF i CR se uvnitř víceřádkového názvu převedou na LF.
 - Kódování: UTF-8 (s BOM i bez), Windows-1250 (český Excel, „CSV
   (oddělený středníkem)") a UTF-16 s BOM (Excel, „Text v kódování Unicode").
 - Prázdné řádky a řádky jen s oddělovači se přeskočí.

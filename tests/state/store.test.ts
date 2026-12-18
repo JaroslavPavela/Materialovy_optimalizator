@@ -60,6 +60,169 @@ beforeEach(() => {
 });
 
 describe('store', () => {
+  const buffer = (text: string) => new TextEncoder().encode(text).buffer;
+  const bad = { name: 'vadny.csv', data: buffer('a;b\n1;2\n') };
+  const good = { name: 'dobry.csv', data: buffer('name;width;height;quantity\nNový;100;50;2') };
+  const drawingFile = {
+    name: 'deska.dxf',
+    data: buffer(dxf({ entities: [rectPoly(0, 0, 100, 50)] })),
+  };
+
+  it('vadný CSV zachová zadání, výkres i platnost výsledku, s platným výkresem přidá jen výkres', async () => {
+    addPart();
+    await state().importFiles([drawingFile]);
+    await state().calculate();
+    const before = state();
+    await state().importFiles([bad]);
+    expect(state().parts).toBe(before.parts);
+    expect(state().drawings).toBe(before.drawings);
+    expect(state().resultInput?.parts).toBe(state().parts);
+    expect(state().importReports[0]?.errors[0]).toMatch(/^Řádek 1: Nerozpoznaná hlavička/);
+    await state().importFiles([bad, drawingFile]);
+    expect(state().parts).toHaveLength(3);
+    expect(state().drawings).toHaveLength(2);
+    await state().importFiles([bad, good]);
+    expect(state().parts).toMatchObject([{ name: 'Nový' }]);
+    expect(state().drawings).toEqual([]);
+  });
+
+  it('číslo řádku je ve zprávě právě jednou i pro hlavičku a varování', async () => {
+    await state().importCsv(
+      'a.csv',
+      buffer('name;width;height;quantity;foo\nA;x;30;1;\nB;200;30;20000;'),
+    );
+    const report = state().importReports[0]!;
+    expect(report.errors).toEqual(['Řádek 2: šířka „x" není číslo.']);
+    expect(report.warnings).toEqual([
+      'Řádek 1: Neznámý sloupec „foo" se ignoruje.',
+      'Řádek 3: neobvykle velký počet kusů (20000).',
+    ]);
+  });
+
+  it.each(['smazání', 'úprava'])(
+    'stejné kopie A a A-2 po změně role otvorů zachovají %s',
+    async (action) => {
+      const label = (x: number) =>
+        ent('TEXT', [8, 'LABEL'], [10, x], [20, 5], [30, 0], [40, 4], [1, 'A']);
+      const entities = [
+        rectPoly(0, 0, 100, 50),
+        rectPoly(120, 0, 100, 50),
+        label(5),
+        label(125),
+        circle(160, 20, 5, [8, 'DIRY']),
+      ];
+      state().setDxfMode('multi');
+      await state().importFiles([{ name: 'dily.dxf', data: buffer(dxf({ entities })) }]);
+      const second = state().parts[1]!.id;
+      if (action === 'smazání') state().removePart(second);
+      else state().updatePart(second, { quantity: 7, material: 'Nerez' });
+      for (const role of ['ignore', 'outer', 'ignore', 'outer'] as const) {
+        await state().setLayerRole('DIRY', role);
+        const expected =
+          action === 'smazání'
+            ? [[1, undefined]]
+            : [
+                [1, undefined],
+                [7, 'Nerez'],
+              ];
+        expect(state().parts.map((p) => [p.quantity, p.material])).toEqual(expected);
+        if (action === 'úprava') {
+          expect(state().parts[1]?.id).toBe(second);
+          expect(state().parts[1]?.shape?.holes).toHaveLength(role === 'outer' ? 1 : 0);
+        }
+      }
+    },
+  );
+
+  it('opožděné CSV ani JSON nedopíší staré zadání po založení projektu nebo novějším importu', async () => {
+    addPart();
+    const json = serializeProject(state(), new Date());
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pending = state().importFiles([
+      {
+        name: 'stare.csv',
+        arrayBuffer: async () => {
+          await gate;
+          return good.data;
+        },
+      },
+    ]);
+    state().newProject();
+    const oldProject = state().importProjectFile({
+      name: 'stary.json',
+      text: async () => {
+        await gate;
+        return json;
+      },
+    });
+    const slow = state().importFiles([
+      {
+        name: 'pomale.csv',
+        arrayBuffer: async () => {
+          await gate;
+          return fixture('utf8-bom.csv');
+        },
+      },
+    ]);
+    await state().importFiles([good]);
+    release();
+    await Promise.all([pending, oldProject, slow]);
+    expect(state().parts).toMatchObject([{ name: 'Nový' }]);
+    expect(state().importReports).toMatchObject([{ fileName: 'dobry.csv' }]);
+    expect(state().projectReport).toBeNull();
+  });
+
+  it('opožděná náhrada nepřepíše novější výkres, nezávislé výkresy se oba přidají', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const csv = state().importFiles([
+      {
+        name: 'pomaly.csv',
+        arrayBuffer: async () => {
+          await gate;
+          return good.data;
+        },
+      },
+    ]);
+    const dxf = state().importFiles([
+      {
+        name: 'pomaly.dxf',
+        arrayBuffer: async () => {
+          await gate;
+          return drawingFile.data;
+        },
+      },
+    ]);
+    await state().importFiles([drawingFile]);
+    release();
+    await Promise.all([csv, dxf]);
+    expect(state().parts.map((p) => p.name)).toEqual(['deska', 'pomaly']);
+  });
+
+  it('chyba čtení i přetažení neznámé přípony ponechá projekt beze změny', async () => {
+    addPart();
+    const before = state().parts;
+    await state().importFiles([
+      { name: 'chyba.csv', arrayBuffer: () => Promise.reject(new Error('nelze číst')) },
+      { name: 'jiny.bin', arrayBuffer: () => Promise.resolve(good.data) },
+    ]);
+    expect(state().parts).toBe(before);
+    expect(state().importReports.map((r) => r.errors)).toEqual([
+      ['nelze číst'],
+      ['Nepodporovaný typ souboru.'],
+    ]);
+    await state().importProjectFile({
+      name: 'chyba.json',
+      text: () => Promise.reject(new Error('nelze číst')),
+    });
+    expect(state().parts).toBe(before);
+    expect(state().projectReport).toMatchObject({ ok: false, messages: ['nelze číst'] });
+  });
   it('import CSV nahradí díly a zapíše hlášení', async () => {
     await state().importCsv('utf8-bom.csv', fixture('utf8-bom.csv'));
     expect(state().parts.length).toBeGreaterThan(0);

@@ -113,13 +113,13 @@ describe('fixtures', () => {
   it('chybné řádky: přeskočí je, nahlásí s číslem řádku jako v Excelu', () => {
     const r = fixture('chyby.csv');
     expect(messages(r.errors)).toEqual([
-      'Řádek 3: šířka „12,a" není číslo.',
-      'Řádek 5: výška musí být větší než 0 (je -5).',
-      'Řádek 6: chybí počet.',
-      'Řádek 7: chybí název.',
-      'Řádek 8: počet „1,5" není celé číslo.',
-      'Řádek 9: šířka musí být větší než 0 (je 0).',
-      'Řádek 11: rotace „45" není platná (povoleno: volne, 90, 180, zadna).',
+      'šířka „12,a" není číslo.',
+      'výška musí být větší než 0 (je -5).',
+      'chybí počet.',
+      'chybí název.',
+      'počet „1,5" není celé číslo.',
+      'šířka musí být větší než 0 (je 0).',
+      'rotace „45" není platná (povoleno: volne, 90, 180, zadna).',
     ]);
     expect(r.errors.map((e) => [e.row, e.column])).toEqual([
       [3, 'sirka'],
@@ -130,7 +130,7 @@ describe('fixtures', () => {
       [9, 'sirka'],
       [11, 'rotace'],
     ]);
-    expect(messages(r.warnings)).toEqual(['Řádek 12: neobvykle velký počet kusů (20000).']);
+    expect(messages(r.warnings)).toEqual(['neobvykle velký počet kusů (20000).']);
     expect(r.parts.map((p) => [p.id, p.name, p.quantity, p.rotation])).toEqual([
       ['csv-2', 'Dobrý díl', 2, 'ortho'],
       ['csv-12', 'Velký počet', 20000, 'ortho'],
@@ -188,7 +188,7 @@ describe('fixtures', () => {
   it('víceřádkový název v uvozovkách nerozhodí čísla řádků', () => {
     const r = fixture('viceradkovy-nazev.csv');
     expect(r.parts.map((p) => [p.id, p.name])).toEqual([['csv-2', 'Deska\ns poznámkou']]);
-    expect(messages(r.errors)).toEqual(['Řádek 4: šířka „x" není číslo.']);
+    expect(messages(r.errors)).toEqual(['šířka „x" není číslo.']);
   });
 
   it('chybějící povinný sloupec v hlavičce', () => {
@@ -213,6 +213,28 @@ describe('fixtures', () => {
 });
 
 describe('okrajové vstupy', () => {
+  it.each(['\r\n', '\n', '\r'])('víceřádkový název a číslování řádků s koncem %j', (eol) => {
+    const text = ['name;width;height;quantity', '"A', 'B";40;50;2', 'C;x;5;1'].join(eol);
+    const r = parsePartsCsv(enc(text));
+    expect(r.parts.map((p) => p.name)).toEqual(['A\nB']);
+    expect(r.errors).toEqual([{ row: 4, column: 'sirka', message: 'šířka „x" není číslo.' }]);
+  });
+
+  it.each(['', ','])(
+    'čárku v rozměru je nutné uzavřít do uvozovek, prázdné koncové pole %j nevadí',
+    (end) => {
+      const r = parsePartsCsv(
+        enc(`name,width,height,quantity${end}\nDeska,764,5,300,2\nSprávně,"764,5",300,2,\n`),
+      );
+      expect(r.errors).toEqual([{ row: 2, message: expect.stringMatching(/5 polí.*4/) }]);
+      expect(r.parts).toMatchObject([{ name: 'Správně', width: 764.5, height: 300, quantity: 2 }]);
+    },
+  );
+  it('bez hlavičky odmítne nadbytečná neprázdná pole', () => {
+    const r = parsePartsCsv(enc('A;100;200;2;;;;navíc'));
+    expect(r.parts).toEqual([]);
+    expect(r.errors).toMatchObject([{ row: 1 }]);
+  });
   it('prázdný soubor a soubor jen s hlavičkou', () => {
     expect(messages(parsePartsCsv(new Uint8Array()).errors)).toEqual([
       'Soubor neobsahuje žádné díly.',
@@ -240,7 +262,7 @@ describe('okrajové vstupy', () => {
 
   it('kratší řádek než hlavička = chybějící hodnoty', () => {
     const r = parsePartsCsv(enc('název;šířka;výška;počet\nA;10\n'));
-    expect(messages(r.errors)).toEqual(['Řádek 2: chybí výška.', 'Řádek 2: chybí počet.']);
+    expect(messages(r.errors)).toEqual(['chybí výška.', 'chybí počet.']);
   });
 
   it('vlastní předpona ID', () => {
@@ -256,7 +278,7 @@ describe('okrajové vstupy', () => {
   it('staré konce řádků CR (Mac)', () => {
     const r = parsePartsCsv(enc('název;šířka;výška;počet\rA;10;20;1\rB;x;20;1\r'));
     expect(r.parts).toHaveLength(1);
-    expect(messages(r.errors)).toEqual(['Řádek 3: šířka „x" není číslo.']);
+    expect(messages(r.errors)).toEqual(['šířka „x" není číslo.']);
   });
 });
 

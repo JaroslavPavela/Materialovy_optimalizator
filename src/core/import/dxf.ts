@@ -67,6 +67,8 @@ export interface DxfText {
 }
 
 export interface DxfReadResult {
+  /** Známé vrcholy vyřazených křivek pro kontrolu potenciálně chybějících otvorů. */
+  readonly invalidPolylines?: readonly { points: readonly Point[]; layer: string }[];
   /** `false` = soubor nejde přečíst (viz `errors`), segmenty jsou prázdné. */
   readonly ok: boolean;
   readonly segments: readonly DxfSegment[];
@@ -296,21 +298,22 @@ class PolylineHandler {
  */
 const LwPolylineHandler = groupHandler('LWPOLYLINE', (groups) => {
   const vertices: { x: number; y: number; bulge: number }[] = [];
-  let ys = 0;
+  let invalid = false;
   for (const g of groups) {
     const last = vertices.at(-1);
-    if (g.code === 10) vertices.push({ x: num(g.value), y: 0, bulge: 0 });
-    else if (g.code === 20 && last && ys < vertices.length) {
-      last.y = num(g.value);
-      ys = vertices.length;
-    } else if (g.code === 42 && last) last.bulge = num(g.value);
+    if (g.code === 10) vertices.push({ x: finite(g.value, NaN), y: NaN, bulge: 0 });
+    else if (g.code === 20) {
+      if (!last || !Number.isNaN(last.y) || !Number.isFinite(g.value)) invalid = true;
+      else last.y = Number(g.value);
+    } else if (g.code === 42 && last) last.bulge = finite(g.value, NaN);
   }
-  // Méně vrcholů, než entita uvádí (kód 90), nebo vrchol bez Y: useknutá data.
+  // Počet vrcholů (kód 90) sám o sobě nezaručuje úplné dvojice X, Y.
   const declared = valuesOf(groups, 90)[0] ?? 0;
   return {
     vertices,
     shape: ((valuesOf(groups, 70)[0] ?? 0) & 1) !== 0,
-    incomplete: vertices.length < declared || ys < vertices.length,
+    incomplete: vertices.length < declared,
+    invalidVertex: invalid || vertices.some((v) => !isPoint(v) || !Number.isFinite(v.bulge)),
   };
 });
 
@@ -419,6 +422,7 @@ function ocsMatrix(e: Entity): Affine | null {
 const bulgeOf = (sweep: number) => Math.tan(sweep / 4);
 
 class Collector {
+  readonly invalidPolylines: { points: Point[]; layer: string }[] = [];
   readonly segments: DxfSegment[] = [];
   readonly texts: DxfText[] = [];
   readonly warnings: string[] = [];
@@ -928,10 +932,17 @@ function addPolyline(e: Entity, m: Affine, out: Collector) {
     out.count(out.unsupported, 'POLYLINE (síť)');
     return;
   }
-  if (e.incomplete === true) {
-    out.errorOnce(
-      'LWPOLYLINE má méně vrcholů, než sama uvádí (neúplná data) – přeskočena, díl z ní nevznikne.',
-    );
+  if (e.incomplete === true || e.invalidVertex === true) {
+    const points = (e.vertices as unknown[])
+      .filter(isPoint)
+      .map((v) => applyAffine(m, v))
+      .filter(isPoint);
+    out.invalidPolylines.push({ points, layer });
+    const p = points[0];
+    const where = p ? ` u bodu (${p.x.toFixed(2)}, ${p.y.toFixed(2)})` : '';
+    const problem =
+      e.incomplete === true ? 'méně vrcholů, než sama uvádí' : 'neúplný nebo neplatný vrchol';
+    out.errorOnce(`LWPOLYLINE na hladině „${layer}“${where} má ${problem} – křivka vynechána.`);
     return;
   }
   type V = { x?: number; y?: number; bulge?: number; splineControlPoint?: boolean };
@@ -1334,7 +1345,15 @@ export function readDxf(
     warnings.push(`Nepodporované entity přeskočeny: ${formatList(out.unsupported)}.`);
   errors.push(...out.errors);
   if (out.segments.length === 0) errors.push('Výkres neobsahuje žádnou geometrii dílu.');
-  return { ok: true, segments: out.segments, texts: out.texts, units, warnings, errors };
+  return {
+    ok: true,
+    segments: out.segments,
+    texts: out.texts,
+    units,
+    warnings,
+    errors,
+    ...(out.invalidPolylines.length && { invalidPolylines: out.invalidPolylines }),
+  };
 }
 
 function fail(units: DxfUnits, message: string): DxfReadResult {

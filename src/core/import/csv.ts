@@ -254,7 +254,11 @@ export function parsePartsCsv(
   const { encoding } = decoded;
   // Řádek „sep=" se vyprázdní (čísla řádků zůstanou) a určí oddělovač.
   const sep = SEP_LINE.exec(decoded.text)?.[1];
-  const text = sep === undefined ? decoded.text : decoded.text.replace(SEP_LINE, '');
+  // Stejný oddělovač řádků i uvnitř polí v uvozovkách na všech platformách.
+  const text = (sep === undefined ? decoded.text : decoded.text.replace(SEP_LINE, '')).replace(
+    /\r\n?/g,
+    '\n',
+  );
   const delimiter = CANDIDATES.find((d) => d === sep) ?? detectDelimiter(text);
   const idPrefix = options.idPrefix ?? 'csv';
   const parts: Part[] = [];
@@ -285,7 +289,8 @@ export function parsePartsCsv(
   const known = headerKeys.filter((k) => k !== null).length;
   const numbersFollow =
     first.cells.length >= 4 && first.cells.slice(1, 4).every((c) => parseNumber(c).ok);
-  if (known >= 2 || (known === 1 && !numbersFollow)) {
+  const hasHeader = known >= 2 || (known === 1 && !numbersFollow);
+  if (hasHeader) {
     dataRecords = records.slice(1);
     headerKeys.forEach((key, i) => {
       const cell = first.cells[i]!.trim();
@@ -329,14 +334,24 @@ export function parsePartsCsv(
     HEADERLESS_ORDER.forEach((key, i) => columns.set(key, i));
   }
 
+  let expected = hasHeader ? first.cells.length : HEADERLESS_ORDER.length;
+  // Koncové oddělovače za hlavičkou samy nedeklarují další sloupce.
+  while (hasHeader && expected > 0 && !first.cells[expected - 1]!.trim()) expected--;
   for (const { line, cells } of dataRecords) {
+    if (cells.length > expected && cells.slice(expected).some((c) => c.trim() !== '')) {
+      errors.push({
+        row: line,
+        message: `Nalezeno ${cells.length} polí, očekává se nejvýše ${expected}. Zkontrolujte oddělovač a uvozovky.`,
+      });
+      continue;
+    }
     const rowErrors: CsvIssue[] = [];
     const cell = (key: ColumnKey) => {
       const i = columns.get(key);
       return i === undefined ? '' : (cells[i] ?? '').trim();
     };
     const fail = (column: ColumnKey, message: string) =>
-      rowErrors.push({ row: line, column, message: `Řádek ${line}: ${message}` });
+      rowErrors.push({ row: line, column, message });
 
     const number = (key: ColumnKey, required: boolean): number | undefined => {
       const raw = cell(key);
@@ -385,7 +400,7 @@ export function parsePartsCsv(
       warnings.push({
         row: line,
         column: 'pocet',
-        message: `Řádek ${line}: neobvykle velký počet kusů (${quantity}).`,
+        message: `neobvykle velký počet kusů (${quantity}).`,
       });
     }
     parts.push({

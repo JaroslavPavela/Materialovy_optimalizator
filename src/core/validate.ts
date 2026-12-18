@@ -1,4 +1,10 @@
-import { differencePolygons, polygonsArea, unionPolygons } from './geometry/clipper.ts';
+import {
+  differencePolygons,
+  intersectPolygons,
+  polygonsArea,
+  unionPolygons,
+} from './geometry/clipper.ts';
+import { RectIndex } from './geometry/rect-index.ts';
 import { contourBBox, contourOrientation, contourToRing } from './geometry/contour.ts';
 import { rectsNear } from './geometry/compare.ts';
 import { AREA_EPS, EPS } from './geometry/eps.ts';
@@ -165,9 +171,11 @@ function shapeIssues(shape: PartShape, width: number, height: number): string[] 
     // samoprůniky obrysů a otvory mimo obrys se ověří přes plochy.
     const outerRing = contourToRing(shape.outer, 0.01);
     if (selfIntersects(outerRing)) issues.push('vnější obrys protíná sám sebe.');
-    shape.holes.forEach((h, k) => {
-      if (h.length < 2) return;
-      const ring = contourToRing(h, 0.01);
+    const holes = shape.holes.flatMap((h, k) =>
+      h.length < 2 ? [] : [{ k, bb: contourBBox(h), ring: contourToRing(h, 0.01) }],
+    );
+    const index = new RectIndex(holes.map((h) => h.bb));
+    holes.forEach(({ ring, k, bb: hb }, i) => {
       if (selfIntersects(ring)) {
         issues.push(`otvor ${k + 1} protíná sám sebe.`);
       } else if (
@@ -178,10 +186,18 @@ function shapeIssues(shape: PartShape, width: number, height: number): string[] 
       ) {
         issues.push(`otvor ${k + 1} leží mimo díl.`);
       }
-    });
-    shape.holes.forEach((h, k) => {
-      if (h.length < 2) return;
-      const hb = contourBBox(h);
+      for (const j of index.query(hb)) {
+        if (j >= i) break;
+        const other = holes[j]!;
+        if (
+          polygonsArea(
+            intersectPolygons([{ outer: ring, holes: [] }], [{ outer: other.ring, holes: [] }]),
+          ) > AREA_EPS
+        ) {
+          issues.push(`otvory ${other.k + 1} a ${k + 1} se překrývají.`);
+          break;
+        }
+      }
       if (
         hb.x < -EPS ||
         hb.y < -EPS ||

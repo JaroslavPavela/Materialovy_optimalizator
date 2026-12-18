@@ -46,6 +46,7 @@ export interface ProjectReport {
 export type Status = 'idle' | 'running' | 'done' | 'error';
 
 export interface AppState {
+  readonly autosave: 'initializing' | 'ready' | 'unavailable' | 'error';
   readonly parts: readonly Part[];
   readonly sheets: readonly Sheet[];
   readonly params: NestingParams;
@@ -89,10 +90,10 @@ export type PlanViewMode = 'single' | 'all';
 
 export interface AppActions {
   /**
-   * Načte soubory s díly: CSV nahradí seznam dílů (další soubory dávky už
-   * přidávají), DXF a DWG díly přidá. Podle přípony .dxf/.dwg, jinak CSV.
+   * Výběr souborů nebo už načtená data. První CSV s platnými díly nahradí
+   * zadání, další soubory téže dávky a samostatné výkresy díly přidávají.
    */
-  importFiles(files: readonly ImportFile[]): Promise<void>;
+  importFiles(files: readonly (ImportFile | Pick<File, 'name' | 'arrayBuffer'>)[]): Promise<void>;
   importCsv(fileName: string, data: ArrayBuffer): Promise<void>;
   setDxfMode(mode: DxfPartMode): void;
   /** Nastaví roli hladiny a znovu načte díly ze všech výkresů v zadání. */
@@ -112,6 +113,7 @@ export interface AppActions {
   loadProject(project: Project): void;
   /** Načte projekt z textu JSON; při chybě zadání nezmění. */
   importProjectJson(fileName: string, text: string): void;
+  importProjectFile(file: Pick<File, 'name' | 'text'>): Promise<void>;
   /** Prázdný projekt s výchozí tabulí; knihovna formátů zůstane. */
   newProject(): void;
   setSheetLibrary(sheets: readonly Sheet[]): void;
@@ -192,6 +194,7 @@ export const DEFAULT_SHEET: Sheet = {
 };
 
 const initialState: AppState = {
+  autosave: 'initializing',
   parts: [],
   sheets: [DEFAULT_SHEET],
   params: DEFAULT_NESTING_PARAMS,
@@ -246,8 +249,24 @@ const getClient = () => (client ??= createNestingClient());
 let reimportRun = 0;
 /** Pořadí výpočtu – zprávy staršího (zrušeného) běhu se zahodí. */
 let calcRun = 0;
-/** Roste s každým načtením projektu – import rozběhnutý v jiném projektu se zahodí. */
+/** Nové zadání nebo výběr náhradního souboru zneplatní starší čtení i odpovědi workeru. */
 let projectEpoch = 0;
+let importRun = 0;
+
+/** Volat před čtením. Přidání dvou výkresů se navzájem neruší, starší
+ * náhrada celého zadání ale nesmí přepsat žádný novější import. */
+function beginImport(replaces: boolean) {
+  const run = ++importRun;
+  const epoch = replaces ? ++projectEpoch : projectEpoch;
+  return () => epoch === projectEpoch && (!replaces || run === importRun);
+}
+
+function importKind(name: string): ImportReport['kind'] | null {
+  if (/\.dxf$/i.test(name)) return 'dxf';
+  if (/\.dwg$/i.test(name)) return 'dwg';
+  if (/\.(csv|tsv|txt)$/i.test(name)) return 'csv';
+  return null;
+}
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Hlášení souborů CSV – nové načtení výkresů je nepřepisuje. */
@@ -334,7 +353,7 @@ async function reimportDrawings(
     const merged = mergeReimport(parts, d, importedParts(r));
     parts = merged.parts;
     updated.set(d, { ...d, layers: r.layers, imported: merged.imported, memory: merged.memory });
-    reports.push(drawingReport(d.fileName, d.kind, r));
+    reports.push({ ...drawingReport(d.fileName, d.kind, r), partCount: merged.imported.length });
   });
   set({
     parts,
@@ -372,6 +391,17 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
     set({ projectReport: { fileName, ok: true, messages: r.warnings } });
   },
 
+  async importProjectFile(file) {
+    const current = beginImport(true);
+    try {
+      const text = await file.text();
+      if (current()) get().importProjectJson(file.name, text);
+    } catch (e) {
+      if (current())
+        set({ projectReport: { fileName: file.name, ok: false, messages: [errorMessage(e)] } });
+    }
+  },
+
   newProject() {
     get().loadProject({ parts: [], sheets: [DEFAULT_SHEET], params: DEFAULT_NESTING_PARAMS });
   },
@@ -402,10 +432,18 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
   },
 
   saveRemnants() {
-    const { result, resultInput, status } = get();
+    const { result, resultInput, status, parts, sheets, params } = get();
     // Za běhu výpočtu ne (plán se ještě mění) a pro jeden výpočet jen jednou –
     // jinak by se zbytky ve skladu zdvojily.
-    if (!result || !resultInput || status === 'running' || remnantsSavedFor === resultInput) {
+    if (
+      !result ||
+      !resultInput ||
+      status === 'running' ||
+      remnantsSavedFor === resultInput ||
+      resultInput.parts !== parts ||
+      resultInput.sheets !== sheets ||
+      resultInput.params !== params
+    ) {
       return 0;
     }
     remnantsSavedFor = resultInput;
@@ -432,24 +470,42 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
     set((s) => ({ sheetLibrary: s.sheetLibrary.filter((l) => l.id !== libraryId) }));
   },
 
-  async importFiles(files) {
-    const epoch = projectEpoch;
+  async importFiles(selected) {
+    const batch = selected.map((file) => ({
+      file,
+      kind: importKind(file.name) ?? ('data' in file ? ('csv' as const) : null),
+    }));
+    const current = beginImport(batch.some((f) => f.kind === 'csv'));
+    const files: (ImportFile & { kind: ImportReport['kind'] })[] = [];
+    const reports: ImportReport[] = [];
+    for (const { file: f, kind } of batch) {
+      try {
+        if (!kind) throw new Error('Nepodporovaný typ souboru.');
+        files.push({ name: f.name, kind, data: 'data' in f ? f.data : await f.arrayBuffer() });
+      } catch (e) {
+        reports.push({
+          fileName: f.name,
+          kind: kind ?? 'csv',
+          partCount: 0,
+          errors: [errorMessage(e)],
+          warnings: [],
+        });
+      }
+      if (!current()) return;
+    }
     // Všechny soubory dávky se stejnými rolemi hladin a volbou textů.
     const roles = get().layerRoles;
     const notesFromAllLayers = get().notesFromAllLayers;
-    const kindOf = (f: ImportFile) =>
-      /\.(dxf|dwg)$/i.exec(f.name)?.[1]?.toLowerCase() as 'dxf' | 'dwg' | undefined;
-    /** Díly z prvního CSV dávky – nahradí seznam dílů. */
+    /** Díly z prvního použitelného CSV dávky. */
     let replacement: Part[] | null = null;
     const addedParts: Part[] = [];
     const addedDrawings: LoadedDrawing[] = [];
-    const reports: ImportReport[] = [];
     // CSV napřed: nahrazuje seznam dílů, výkresy téže dávky se přidají k němu
     // bez ohledu na pořadí souborů.
     for (const f of files) {
-      if (kindOf(f)) continue;
+      if (f.kind !== 'csv') continue;
       const r = parsePartsCsv(f.data, { idPrefix: newId('csv') });
-      if (replacement === null) replacement = r.parts;
+      if (replacement === null && r.parts.length > 0) replacement = r.parts;
       else addedParts.push(...r.parts);
       const withRow = (i: { row: number; message: string }) => `Řádek ${i.row}: ${i.message}`;
       reports.push({
@@ -461,8 +517,8 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
       });
     }
     for (const f of files) {
-      const drawing = kindOf(f);
-      if (!drawing) continue;
+      const drawing = f.kind;
+      if (drawing === 'csv') continue;
       const mode = get().dxfMode;
       let r: DxfPartsResult;
       try {
@@ -474,7 +530,7 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
         });
       } catch (e) {
         // Worker ukončen (načten jiný projekt) – dávka se tiše zahodí.
-        if (e instanceof NestingAbortedError) return;
+        if (!current() || e instanceof NestingAbortedError) return;
         // Selhání jednoho souboru nesmí zahodit ostatní.
         reports.push({
           fileName: f.name,
@@ -485,6 +541,7 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
         });
         continue;
       }
+      if (!current()) return;
       addedParts.push(...r.parts);
       addedDrawings.push({
         fileName: f.name,
@@ -498,16 +555,17 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
       reports.push(drawingReport(f.name, drawing, r));
     }
     // Mezitím byl načten jiný projekt – do něj tento import nepatří.
-    if (epoch !== projectEpoch) return;
+    if (!current()) return;
     // Během importu se mohlo cokoli změnit (nové načtení po změně role):
     // přidat k aktuálnímu stavu, ne k tomu před importem.
     const replace = replacement;
+    if (replace) reimportRun++;
     set((s) =>
       replace
         ? { parts: [...replace, ...addedParts], drawings: addedDrawings, importReports: reports }
         : {
-            parts: [...s.parts, ...addedParts],
-            drawings: [...s.drawings, ...addedDrawings],
+            parts: addedParts.length ? [...s.parts, ...addedParts] : s.parts,
+            drawings: addedDrawings.length ? [...s.drawings, ...addedDrawings] : s.drawings,
             importReports: reports,
           },
     );
@@ -608,6 +666,8 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
   },
 
   clearParts() {
+    projectEpoch++;
+    reimportRun++;
     set({ parts: [], importReports: [], drawings: [] });
   },
 

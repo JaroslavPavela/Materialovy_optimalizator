@@ -26,6 +26,10 @@ export function ResultSummary() {
   }
   if (!result || !input) return null;
   const remnants = remnantSheets(input, result, (i) => String(i)).length;
+  const finiteRemnants = new Set(
+    input.sheets.filter((s) => s.remnant && s.stock !== null).map((s) => s.id),
+  );
+  const consumed = result.layouts.filter((l) => finiteRemnants.has(l.sheetId)).length;
 
   const m = result.metrics;
   const partArea = m.sheets.reduce((sum, s) => sum + s.partArea, 0);
@@ -73,19 +77,23 @@ export function ResultSummary() {
           </dd>
         </div>
       </dl>
-      {remnants > 0 && (
+      {(remnants > 0 || consumed > 0) && (
         <div className="row">
           <button
             type="button"
             className="secondary"
-            disabled={saved !== null || running}
+            disabled={saved !== null || running || stale}
             onClick={() => setSaved(saveRemnants())}
           >
-            Uložit zbytky do skladu ({remnants})
+            {remnants > 0
+              ? `Uložit zbytky do skladu (${remnants})`
+              : `Odepsat spotřebované zbytky (${consumed})`}
           </button>
           {saved !== null && (
             <span className="muted" role="status">
-              Přidáno tabulí ze zbytků: {saved}. Při dalším výpočtu se použijí přednostně.
+              {consumed > 0 && `Odepsáno zbytků ze skladu: ${consumed}. `}
+              {saved > 0 &&
+                `Přidáno tabulí ze zbytků: ${saved}. Při dalším výpočtu se použijí přednostně.`}
             </span>
           )}
         </div>

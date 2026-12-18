@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NESTING_PARAMS, type NestingInput, type Sheet } from '../../../src/core/model.ts';
 import { optimizeShapes } from '../../../src/core/nesting/optimizer.ts';
+import { nestSteps } from '../../../src/core/nesting/nest.ts';
 import { defaultShapeOrder, placeShapes, ShapeContext } from '../../../src/core/nesting/placer.ts';
 import { arbCombPart, arbForbiddenZones, arbFramePart, arbShapePart } from '../arbitraries.ts';
 import { shapeInvariantViolations } from './invariants.ts';
@@ -38,7 +39,7 @@ const arbInput: fc.Arbitrary<NestingInput> = fc
     sheet: arbSmallSheet,
     second: fc.option(arbSmallSheet, { nil: undefined }),
     spacing: fc.constantFrom(0, 1, 3.5, 8),
-    freeRotationStep: fc.constantFrom(90, 45, 30),
+    freeRotationStep: fc.constantFrom(90, 45, 30, 60, 180, 360),
     seed: fc.integer({ min: 0, max: 1000 }),
   })
   .map(({ parts, sheet, second, spacing, freeRotationStep, seed }) => ({
@@ -49,6 +50,17 @@ const arbInput: fc.Arbitrary<NestingInput> = fc
   .filter((input) => validateNestingInput(input).length === 0);
 
 describe('property testy tvarového nestingu', () => {
+  it('první obdélníkový plán v tvarovém režimu dodrží povolená natočení', () => {
+    fc.assert(
+      fc.property(arbInput, (input) => {
+        const first = nestSteps(input).next();
+        if (first.done) throw new Error('Chybí průběžný plán.');
+        expect(shapeInvariantViolations(input, first.value.best)).toEqual([]);
+      }),
+      { numRuns: 30 },
+    );
+  });
+
   it('placer: průnik dílů < EPS, vše v užitné ploše a mimo zóny, rozestup ≥ s − EPS, každý kus jednou', () => {
     fc.assert(
       fc.property(arbInput, (input) => {

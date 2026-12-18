@@ -31,6 +31,7 @@ test('ruční zadání dílu, tabule a zóny → výpočet → náhled', async (
   await page.getByLabel('Počet dílu 1').fill('1,5');
   await page.getByLabel('Počet dílu 1').press('Enter');
   await expect(page.getByLabel('Počet dílu 1')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Počet dílu 1')).toHaveValue('6');
   await page.getByLabel('Počet dílu 1').fill('6');
   await page.getByLabel('Počet dílu 1').press('Enter');
 

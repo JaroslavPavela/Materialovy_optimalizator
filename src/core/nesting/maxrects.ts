@@ -4,6 +4,7 @@ import { translationForCorner } from '../geometry/transform.ts';
 import { stripRemnant } from '../metrics.ts';
 import type { Rect } from '../geometry/types.ts';
 import {
+  isRotationAllowed,
   rectRotations,
   sheetMatchesPart,
   type NestingInput,
@@ -202,6 +203,7 @@ export class MaxRectsBin {
 /** Kus dílu k umístění. */
 interface Item {
   readonly part: Part;
+  readonly allowRotate: boolean;
   readonly partIndex: number;
   readonly instance: number;
 }
@@ -227,8 +229,6 @@ function sortItems(items: readonly Item[], order: PartOrder): Item[] {
       a.instance - b.instance,
   );
 }
-
-const canRotate = (p: Part) => rectRotations(p.rotation).includes(90);
 
 /** Placement z levého dolního rohu nafouknutého obdélníku. */
 function toPlacement(item: Item, c: Candidate, spacing: number): Placement {
@@ -267,7 +267,7 @@ function fillSheet(
     }
     const w = item.part.width + spacing;
     const h = item.part.height + spacing;
-    const c = bin.find(w, h, canRotate(item.part), heuristic);
+    const c = bin.find(w, h, item.allowRotate, heuristic);
     if (!c) {
       remaining.push(item);
       continue;
@@ -287,6 +287,7 @@ function unplaceableReason(
   part: Part,
   sheets: readonly Sheet[],
   spacing: number,
+  rotate: boolean,
 ): UnplacedReason | null {
   const matchingAny = sheets.filter((s) => sheetMatchesPart(part, s));
   if (matchingAny.length === 0) return 'no-matching-sheet';
@@ -295,7 +296,6 @@ function unplaceableReason(
   if (matching.length === 0) return 'out-of-sheets';
   const w = part.width + spacing;
   const h = part.height + spacing;
-  const rotate = canRotate(part);
   const fitsRect = (r: Rect) =>
     (w <= r.width + EPS && h <= r.height + EPS) ||
     (rotate && h <= r.width + EPS && w <= r.height + EPS);
@@ -318,10 +318,15 @@ export function packRects(
   const unplaced: UnplacedPart[] = [];
   const all: Item[] = [];
   parts.forEach((part, partIndex) => {
-    const reason = unplaceableReason(part, sheets, spacing);
+    // I průběžný plán MaxRects lze zastavit a exportovat v tvarovém režimu.
+    const allowRotate =
+      params.mode === 'shape'
+        ? isRotationAllowed(part.rotation, 90, params.freeRotationStep)
+        : rectRotations(part.rotation).includes(90);
+    const reason = unplaceableReason(part, sheets, spacing, allowRotate);
     for (let instance = 0; instance < part.quantity; instance++) {
       if (reason) unplaced.push({ partId: part.id, instance, reason });
-      else all.push({ part, partIndex, instance });
+      else all.push({ part, partIndex, instance, allowRotate });
     }
   });
 
