@@ -737,7 +737,8 @@ BLOKOVÁNO: ne
   patička s tmavou verzí loga a popiskem značky. V náhledu plánu zakázané
   zóny jantarově (pozor), zbytek zeleně. Odchylky od systému: písma IBM Plex
   a Plus Jakarta se nebalí – licence OFL-1.1 není mezi povolenými; použijí se,
-  jsou-li v systému, jinak Arial (systém ho připouští). Čísla v polích mají
+  jsou-li v systému, jinak Arial (systém ho připouští); uživatel rozhodl
+  zůstat u Arialu a písma do aplikace nepřidávat. Čísla v polích mají
   místo mono písma číslice stejné šířky (Consolas se do úzkých polí nevešel).
   Chybný vstup zůstal červený, i když systém chybám barvu nedává – u polí
   formuláře je barva nutná. Tmavé téma zatím ne (barvy dílů v plánu
