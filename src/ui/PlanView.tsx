@@ -74,8 +74,8 @@ function SheetDrawing({ sheet, layout, metrics, parts }: SheetSvgProps) {
           height={hatch}
           patternTransform="rotate(45)"
         >
-          <rect width={hatch} height={hatch} fill="#fde2e1" />
-          <line x1="0" y1="0" x2="0" y2={hatch} stroke="#d1242f" strokeWidth={full.w / 400} />
+          <rect width={hatch} height={hatch} fill="#fbf1df" />
+          <line x1="0" y1="0" x2="0" y2={hatch} stroke="#9a5e0a" strokeWidth={full.w / 400} />
         </pattern>
       </defs>
       <g transform={`matrix(1 0 0 -1 0 ${H})`}>

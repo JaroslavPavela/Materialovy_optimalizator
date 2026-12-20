@@ -1,13 +1,68 @@
+/* Vzhled podle design systému „Jaroslav Pavela“ (tokens.json): názvy proměnných
+   jsou shodné s tokeny, hodnoty světlého tématu. Písma IBM Plex se nebalí
+   (licence OFL není v seznamu povolených) – je-li má systém, použijí se,
+   jinak Arial, jak systém předepisuje pro prostředí bez písem. Čísla v polích
+   a souhrnu mají místo mono písma číslice stejné šířky (Consolas je v úzkých
+   polích příliš široký). */
 :root {
-  font-family: system-ui, sans-serif;
+  --paper: #f7f9fb;
+  --surface: #ffffff;
+  --ink: #1c2733;
+  --ink-muted: #5b6b7c;
+  --heading: #12406b;
+  --navy: #12406b;
+  --navy-deep: #0e2c4a;
+  --blue: #2b6cb0;
+  --azure: #4a9edb;
+  --green: #21a366;
+  --green-text: #167a4c;
+  --amber: #e9a23b;
+  --amber-text: #9a5e0a;
+  --on-blue: #ffffff;
+  --tint-blue: #eaf4fc;
+  --tint-green: #e8f8ef;
+  --tint-amber: #fbf1df;
+  --line: #b9c9d8;
+  --line-soft: #d5dfe9;
+  --grid: rgba(43, 108, 176, 0.075);
+  --zone: #8fa3b6;
+  --focus: #2b6cb0;
+
+  --gradient-brand: linear-gradient(90deg, #12406b, #2b6cb0 70%, #4a9edb);
+  --shadow-card: 0 10px 30px rgba(21, 32, 43, 0.08);
+  --shadow-button: 0 6px 16px rgba(43, 108, 176, 0.28);
+
+  --font-sans: 'IBM Plex Sans', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+  --font-display: 'Plus Jakarta Sans', 'IBM Plex Sans', Arial, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --grid-step: 24px;
+
+  --radius-small: 10px;
+  --radius-sheet: 18px;
+  --radius-card: 20px;
+  --radius-pill: 999px;
+
+  /* Mimo systém: chybný vstup musí být vidět i bez čtení hlášení. */
+  --danger: #b42318;
+
+  /* Starší názvy používané níže. */
+  --border: var(--line);
+  --muted: var(--ink-muted);
+  --accent: var(--blue);
+  --warn: var(--amber-text);
+
+  font-family: var(--font-sans);
   font-size: 14px;
-  color: #1f2328;
-  background: #f6f8fa;
-  --border: #d0d7de;
-  --muted: #656d76;
-  --accent: #0969da;
-  --danger: #d1242f;
-  --warn: #9a6700;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
 }
 
 * {
@@ -18,38 +73,180 @@ body {
   margin: 0;
 }
 
+h1,
+h2,
+h3 {
+  color: var(--heading);
+  font-weight: 600;
+}
+
 h1 {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.85rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  margin: 0 0 0.6rem;
-  font-size: 1.05rem;
+  margin: 0 0 var(--space-3);
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--blue);
 }
 
 .app {
-  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
 }
 
+/* Hlavička na podkresu „výkresový list“: mřížka, rám, zóny a pruh gradient-brand. */
 .app-header {
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.app-header .sheet-head {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
+  gap: var(--space-5);
+  padding: calc(12px + var(--space-5)) var(--space-6) var(--space-5) calc(var(--space-6) + 12px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, transparent 75%, var(--tint-blue) 88%, var(--tint-green));
+  background-size:
+    var(--grid-step) var(--grid-step),
+    var(--grid-step) var(--grid-step),
+    auto;
 }
 
-.app-header p {
-  margin: 0;
+.app-header .sheet-head::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12px;
+  background: var(--gradient-brand);
 }
 
-.app-footer {
-  margin-top: 1.5rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.75rem;
+.zones-top,
+.zones-left {
+  position: absolute;
+  display: flex;
+  font: 400 11px/1 var(--font-mono);
+  letter-spacing: 0.05em;
+  color: var(--zone);
+  user-select: none;
+}
+
+.zones-top {
+  top: 17px;
+  left: 44px;
+  right: 0;
+}
+
+.zones-left {
+  top: 12px;
+  bottom: 0;
+  left: 14px;
+  flex-direction: column;
+}
+
+.zones-top span,
+.zones-left span {
+  position: relative;
+  flex: 1;
+}
+
+.zones-top span {
   text-align: center;
+}
+
+.zones-left span {
+  display: flex;
+  align-items: center;
+}
+
+.zones-top span:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -5px;
+  height: 18px;
+  border-right: 1px solid var(--line);
+  opacity: 0.6;
+}
+
+.zones-left span:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -14px;
+  width: 30px;
+  border-bottom: 1px solid var(--line);
+  opacity: 0.6;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.desc {
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.desc b {
+  color: var(--green);
+  font-weight: 600;
+}
+
+/* Patička na navy-deep s tmavou verzí loga. */
+.app-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-5);
+  margin-top: auto;
+  padding: var(--space-5) var(--space-6);
+  background: var(--navy-deep);
+  color: #fff;
+  font-size: 13px;
+}
+
+.app-footer .brand {
+  gap: var(--space-4);
+}
+
+.app-footer .desc {
+  margin: 0;
+  color: #bfe0f7;
+}
+
+.app-footer .desc b {
+  color: #2fd07e;
+}
+
+.app-footer .credit {
+  margin: 0;
+  color: #bfe0f7;
 }
 
 .logo {
@@ -61,15 +258,17 @@ h2 {
   /* Jeden sloupec: zadání, výpočet a pod ním výsledek přes celou šířku. */
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-4);
   min-width: 0;
+  padding: var(--space-5);
 }
 
+/* Karta: surface, zaoblení a stín místo rámečku. */
 .panel {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.75rem;
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 20px var(--space-5);
 }
 
 .muted {
@@ -81,25 +280,31 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .calculate .row {
   margin-top: 0;
 }
 
+/* Tlačítka jsou vždy pilulky; výchozí = sekundární (tint-blue + heading). */
 button {
   font: inherit;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: #f6f8fa;
+  font-weight: 500;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--tint-blue);
+  color: var(--heading);
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
 }
 
 button:hover:not(:disabled) {
-  background: #eaeef2;
+  background: #d8eaf8;
 }
 
 button:disabled {
@@ -108,62 +313,91 @@ button:disabled {
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  padding: 9px 24px;
+  background: var(--gradient-brand);
+  color: var(--on-blue);
   font-weight: 600;
+  box-shadow: var(--shadow-button);
 }
 
 button.primary:hover:not(:disabled) {
-  background: #0757b8;
+  background: var(--gradient-brand);
+  box-shadow: 0 8px 22px rgba(43, 108, 176, 0.4);
 }
 
-button.secondary {
-  background: #fff;
+button.primary:disabled {
+  box-shadow: none;
 }
 
 button.icon {
-  padding: 0 0.45rem;
-  line-height: 1.5;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  line-height: 1;
 }
 
 input,
 select {
   font: inherit;
-  padding: 0.2rem 0.35rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  color: var(--ink);
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
   min-width: 0;
+}
+
+input:hover:not(:disabled, :focus),
+select:hover:not(:disabled, :focus) {
+  border-color: var(--zone);
+}
+
+input:focus,
+select:focus {
+  border-color: var(--blue);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--tint-blue);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--blue);
 }
 
 input.num {
   width: 5.5rem;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 input.invalid {
   border-color: var(--danger);
-  background: #fff1f0;
+  background: #fdf0ef;
 }
 
 .drop {
-  border: 2px dashed var(--border);
-  border-radius: 6px;
-  padding: 1rem;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius-small);
+  padding: var(--space-5) var(--space-4);
   text-align: center;
+  background: var(--paper);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
 }
 
 .drop p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-3);
+  color: var(--ink-muted);
 }
 
 .drop.over {
-  border-color: var(--accent);
-  background: #ddf4ff;
+  border-color: var(--blue);
+  background: var(--tint-blue);
 }
 
 .import-report p {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 .import-report p.has-errors {
@@ -174,8 +408,10 @@ button.link {
   border: none;
   background: none;
   padding: 0;
-  color: var(--accent);
+  border-radius: 0;
+  color: var(--blue);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 button.link:hover:not(:disabled) {
@@ -185,13 +421,15 @@ button.link:hover:not(:disabled) {
 .report-dialog {
   width: min(900px, calc(100vw - 2rem));
   max-height: calc(100vh - 4rem);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1rem 1.25rem;
+  border: none;
+  border-radius: var(--radius-card);
+  box-shadow: 0 20px 60px rgba(14, 44, 74, 0.3);
+  padding: var(--space-5) var(--space-6);
+  color: var(--ink);
 }
 
 .report-dialog::backdrop {
-  background: rgb(0 0 0 / 35%);
+  background: rgb(14 44 74 / 45%);
 }
 
 .report-dialog h2 {
@@ -240,15 +478,24 @@ table.parts {
 
 table.parts th {
   text-align: left;
-  font-weight: 600;
-  padding: 0.2rem;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  padding: 0.35rem 0.2rem;
   position: sticky;
   top: 0;
-  background: #fff;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-soft);
 }
 
 table.parts td {
-  padding: 0.15rem 0.2rem;
+  padding: 0.2rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+table.parts tbody tr:last-child td {
+  border-bottom: none;
 }
 
 table.parts td input:not(.num, [type='checkbox']) {
@@ -268,7 +515,7 @@ table.parts .actions {
 }
 
 table.parts tr.selected td {
-  background: #ddf4ff;
+  background: var(--tint-blue);
 }
 
 .bulk-edit {
@@ -281,6 +528,7 @@ table.parts tr.selected td {
 
 .bulk-edit .bulk-title {
   font-weight: 600;
+  color: var(--heading);
 }
 
 .bulk-edit input.num {
@@ -295,6 +543,7 @@ table.parts td.num-ro {
   text-align: right;
   padding-right: 0.5rem;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .dxf-mode {
@@ -310,6 +559,7 @@ table.parts td.num-ro {
   float: left;
   margin-right: 0.5rem;
   font-weight: 600;
+  color: var(--heading);
 }
 
 table.parts input.num {
@@ -324,6 +574,7 @@ table.parts input.num {
 
 .layer-roles legend {
   font-weight: 600;
+  color: var(--heading);
   padding: 0;
 }
 
@@ -349,14 +600,16 @@ table.parts input.num {
 }
 
 .sheet-card {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  margin: 0 0 0.5rem;
-  padding: 0.5rem 0.75rem 0.75rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-small);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  background: var(--paper);
 }
 
 .sheet-card legend input {
   font-weight: 600;
+  color: var(--heading);
 }
 
 /* Šest polí v řádku: čísla úzká, zbytek šířky dostane materiál, tloušťka hned
@@ -392,7 +645,7 @@ table.parts input.num {
 
 .grid input,
 .grid select {
-  color: #1f2328;
+  color: var(--ink);
   width: 100%;
 }
 
@@ -420,19 +673,35 @@ table.parts input.num {
 .metrics {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-6);
   margin: 0;
 }
 
 .metrics dt {
   color: var(--muted);
-  font-size: 0.85em;
+  font-size: 13px;
 }
 
 .metrics dd {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.3rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--heading);
+}
+
+/* Hlavní číslo výsledku: hero-number, jednotka v green. */
+.metrics .hero dd {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.metrics .unit {
+  color: var(--green);
 }
 
 .summary > p {
@@ -446,14 +715,24 @@ table.parts input.num {
   margin-bottom: 0.5rem;
 }
 
-.sheet-tabs button.active {
-  background: var(--accent);
-  border-color: var(--accent);
+.sheet-tabs button {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.sheet-tabs button:hover:not(:disabled) {
+  background: var(--tint-blue);
+}
+
+.sheet-tabs button.active,
+.sheet-tabs button.active:hover:not(:disabled) {
+  background: var(--navy);
+  border-color: var(--navy);
   color: #fff;
 }
 
 .sheet-tabs button.active .muted {
-  color: #dbeafe;
+  color: #bfe0f7;
 }
 
 .plan-toolbar {
@@ -488,8 +767,8 @@ table.parts input.num {
   width: 100%;
   height: 65vh;
   min-height: 320px;
-  background: #eef1f4;
-  border-radius: 4px;
+  background: #eef3f8;
+  border-radius: var(--radius-small);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -501,14 +780,19 @@ table.parts input.num {
 
 .zoom-controls {
   position: absolute;
-  top: 0.4rem;
-  right: 0.4rem;
+  top: var(--space-2);
+  right: var(--space-2);
   display: flex;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .zoom-controls button {
-  background: #fff;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(21, 32, 43, 0.12);
+}
+
+.zoom-controls button:hover:not(:disabled) {
+  background: var(--tint-blue);
 }
 
 .plan .hint {
@@ -522,29 +806,29 @@ table.parts input.num {
 
 svg .sheet {
   fill: #fff;
-  stroke: #57606a;
+  stroke: var(--navy);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
 
 svg .margin {
   fill: none;
-  stroke: #8c959f;
+  stroke: var(--zone);
   stroke-dasharray: 4 3;
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
 }
 
 svg .zone {
-  stroke: var(--danger);
+  stroke: var(--amber-text);
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
 }
 
 svg .remnant {
-  fill: #dafbe1;
-  fill-opacity: 0.6;
-  stroke: #1a7f37;
+  fill: var(--tint-green);
+  fill-opacity: 0.8;
+  stroke: var(--green-text);
   stroke-dasharray: 6 3;
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
@@ -552,22 +836,22 @@ svg .remnant {
 
 svg .part {
   fill-rule: evenodd;
-  stroke: #24292f;
+  stroke: var(--ink);
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
 }
 
 svg .part-marks {
   fill: none;
-  stroke: #0550ae;
+  stroke: var(--blue);
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
 svg .part-note {
-  fill: #0550ae;
-  font-family: sans-serif;
+  fill: var(--blue);
+  font-family: var(--font-sans);
   pointer-events: none;
 }
 
@@ -581,11 +865,12 @@ svg .remnant-label {
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
-  fill: #1f2328;
+  fill: var(--ink);
+  font-family: var(--font-sans);
 }
 
 svg .remnant-label {
-  fill: #1a7f37;
+  fill: var(--green-text);
 }
 
 .panel .hint {
@@ -598,8 +883,8 @@ svg .remnant-label {
 }
 
 .library h3 {
-  margin: 0 0 0.3rem;
-  font-size: 0.95rem;
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
 }
 
 .library ul {
@@ -714,24 +999,23 @@ svg .remnant-label {
 
 .view-switch {
   display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-blue);
 }
 
 .view-switch button {
-  border-radius: 0;
+  background: transparent;
 }
 
-.view-switch button:first-child {
-  border-radius: 6px 0 0 6px;
+.view-switch button:hover:not(:disabled) {
+  background: #d8eaf8;
 }
 
-.view-switch button:last-child {
-  border-radius: 0 6px 6px 0;
-  margin-left: -1px;
-}
-
-.view-switch button.active {
-  background: var(--accent);
-  border-color: var(--accent);
+.view-switch button.active,
+.view-switch button.active:hover:not(:disabled) {
+  background: var(--navy);
   color: #fff;
 }
 
@@ -747,19 +1031,25 @@ svg .remnant-label {
 .overview-card {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: var(--space-2);
   width: 100%;
   height: 100%;
-  padding: 0.4rem;
+  padding: var(--space-3);
   text-align: left;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-small);
+}
+
+.overview-card:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line);
 }
 
 .overview-card.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--navy);
+  box-shadow: 0 0 0 1px var(--navy);
 }
 
 .overview-card-title {
@@ -773,8 +1063,8 @@ svg .remnant-label {
   width: 100%;
   aspect-ratio: 4 / 3;
   height: auto;
-  background: #eef1f4;
-  border-radius: 4px;
+  background: #eef3f8;
+  border-radius: 6px;
 }
 
 .overview-card svg .part:hover {

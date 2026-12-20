@@ -52,9 +52,12 @@ export function ResultSummary() {
         </p>
       )}
       <dl className="metrics">
-        <div>
+        <div className="hero">
           <dt>Využití</dt>
-          <dd data-testid="utilization">{formatPercent(m.utilization)}</dd>
+          <dd data-testid="utilization">
+            {formatPercent(m.utilization).slice(0, -1)}
+            <span className="unit">%</span>
+          </dd>
         </div>
         <div>
           <dt>Odpad</dt>

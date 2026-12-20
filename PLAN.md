@@ -729,3 +729,16 @@ BLOKOVÁNO: ne
   díl bez otvoru).
   Kontrola: lint, typecheck, 680 testů, 28 e2e, build bez varování (hlavní
   balík 437 kB).
+- Vzhled (na přání uživatele, mimo kroky plánu): UI podle design systému
+  „Jaroslav Pavela“ (stejné tokeny jako osobní web). Hlavička na podkresu
+  „výkresový list“ (mřížka, zóny 1–4 / A–C, pruh gradient-brand), panely jako
+  karty se stínem bez rámečku, pilulková tlačítka (primární gradient-brand,
+  ostatní tint-blue), využití jako hero číslo s jednotkou v zelené, tmavá
+  patička s tmavou verzí loga a popiskem značky. V náhledu plánu zakázané
+  zóny jantarově (pozor), zbytek zeleně. Odchylky od systému: písma IBM Plex
+  a Plus Jakarta se nebalí – licence OFL-1.1 není mezi povolenými; použijí se,
+  jsou-li v systému, jinak Arial (systém ho připouští). Čísla v polích mají
+  místo mono písma číslice stejné šířky (Consolas se do úzkých polí nevešel).
+  Chybný vstup zůstal červený, i když systém chybám barvu nedává – u polí
+  formuláře je barva nutná. Tmavé téma zatím ne (barvy dílů v plánu
+  a export SVG počítají se světlým podkladem). Tisk a exporty beze změny.
