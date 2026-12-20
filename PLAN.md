@@ -743,3 +743,8 @@ BLOKOVÁNO: ne
   Chybný vstup zůstal červený, i když systém chybám barvu nedává – u polí
   formuláře je barva nutná. Tmavé téma zatím ne (barvy dílů v plánu
   a export SVG počítají se světlým podkladem). Tisk a exporty beze změny.
+  Na přání uživatele pak rám jako na osobním webu: místo rámečku kolem
+  hlavičky je výkresový list přes celou stránku (hlavička i obsah), zóny
+  1–6 / A–F v okraji po všech stranách, mřížka pod ním, patička mimo rám.
+  Na úzké obrazovce jen horní zóny 1–4. Šířka listu není omezena (web má
+  1240 px) – náhled plánu potřebuje celou šířku okna.

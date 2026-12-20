@@ -8,44 +8,55 @@ import { ProjectPanel } from '../ui/ProjectPanel.tsx';
 import { ResultSummary } from '../ui/ResultSummary.tsx';
 import { SheetSettings } from '../ui/SheetSettings.tsx';
 
+const COLUMNS = ['1', '2', '3', '4', '5', '6'];
+const ROWS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+function Zones({ className, labels }: { className: string; labels: string[] }) {
+  return (
+    <div className={`zones ${className}`} aria-hidden="true">
+      {labels.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
+    </div>
+  );
+}
+
 export function App() {
   return (
     <div className="app">
-      <header className="app-header">
-        {/* Podkres „výkresový list“ z design systému: mřížka, zóny a pruh nahoře. */}
-        <div className="sheet-head">
-          <div className="zones-top" aria-hidden="true">
-            <span>1</span>
-            <span>2</span>
-            <span>3</span>
-            <span>4</span>
-          </div>
-          <div className="zones-left" aria-hidden="true">
-            <span>A</span>
-            <span>B</span>
-            <span>C</span>
-          </div>
-          <div className="brand">
-            <Logo height={56} />
-            <div>
-              <h1>Materiálový optimalizátor</h1>
-              <p className="desc">
-                Nářezové plány pro CNC <b>·</b> CSV, DXF a DWG <b>·</b> export pro CAM
-              </p>
-            </div>
+      {/* Podkres „výkresový list“ z design systému: mřížka, zóny v okraji stránky
+          a list s rámem, ve kterém je hlavička i obsah. */}
+      <div className="drawing">
+        <div className="drawing-format">
+          <Zones className="zones-top" labels={COLUMNS} />
+          <Zones className="zones-bottom" labels={COLUMNS} />
+          <Zones className="zones-left" labels={ROWS} />
+          <Zones className="zones-right" labels={ROWS} />
+          <div className="drawing-sheet">
+            <header className="app-header">
+              <div className="brand">
+                <Logo height={56} />
+                <div>
+                  <h1>Materiálový optimalizátor</h1>
+                  <p className="desc">
+                    Nářezové plány pro CNC <b>·</b> CSV, DXF a DWG <b>·</b> export pro CAM
+                  </p>
+                </div>
+              </div>
+            </header>
+            <main className="layout">
+              <ProjectPanel />
+              <FileDrop />
+              <PartsTable />
+              <SheetSettings />
+              <CalculatePanel />
+              <ResultSummary />
+              <PlanView />
+              <ExportPanel />
+            </main>
           </div>
         </div>
-      </header>
-      <main className="layout">
-        <ProjectPanel />
-        <FileDrop />
-        <PartsTable />
-        <SheetSettings />
-        <CalculatePanel />
-        <ResultSummary />
-        <PlanView />
-        <ExportPanel />
-      </main>
+      </div>
       <footer className="app-footer">
         <div className="brand">
           <Logo variant="tmave" height={40} title="" />

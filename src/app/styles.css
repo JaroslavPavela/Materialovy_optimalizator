@@ -108,41 +108,41 @@ a {
   min-height: 100vh;
 }
 
-/* Hlavička na podkresu „výkresový list“: mřížka, rám, zóny a pruh gradient-brand. */
-.app-header {
-  padding: var(--space-4) var(--space-5) 0;
-}
-
-.app-header .sheet-head {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  padding: calc(12px + var(--space-5)) var(--space-6) var(--space-5) calc(var(--space-6) + 12px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sheet);
-  background-color: var(--paper);
+/* Podkres „výkresový list“ jako na osobním webu: mřížka přes celou stránku,
+   zóny 1–6 / A–F v okraji kolem listu a list s rámem a pruhem gradient-brand.
+   Rám obepíná hlavičku i obsah, patička je pod ním. */
+.drawing {
+  flex: 1;
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, transparent 75%, var(--tint-blue) 88%, var(--tint-green));
-  background-size:
-    var(--grid-step) var(--grid-step),
-    var(--grid-step) var(--grid-step),
-    auto;
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: var(--grid-step) var(--grid-step);
 }
 
-.app-header .sheet-head::before {
+.drawing-format {
+  position: relative;
+  padding: 30px 30px 30px 36px;
+}
+
+.drawing-sheet {
+  position: relative;
+  padding-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  background: linear-gradient(90deg, transparent 75%, var(--tint-blue) 88%, var(--tint-green))
+    var(--paper);
+}
+
+.drawing-sheet::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
   height: 12px;
+  border-radius: calc(var(--radius-sheet) - 1px) calc(var(--radius-sheet) - 1px) 0 0;
   background: var(--gradient-brand);
 }
 
-.zones-top,
-.zones-left {
+.zones {
   position: absolute;
   display: flex;
   font: 400 11px/1 var(--font-mono);
@@ -151,52 +151,98 @@ a {
   user-select: none;
 }
 
-.zones-top {
-  top: 17px;
-  left: 44px;
-  right: 0;
+.zones span {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
 }
 
-.zones-left {
-  top: 12px;
+.zones span:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  border: 0 solid var(--line);
+  opacity: 0.6;
+}
+
+/* Prostřední dělítko je značka středu formátu. */
+.zones span:nth-child(3)::after {
+  opacity: 1;
+}
+
+.zones-top,
+.zones-bottom {
+  left: 36px;
+  right: 30px;
+  height: 30px;
+}
+
+.zones-top {
+  top: 0;
+}
+
+.zones-bottom {
   bottom: 0;
-  left: 14px;
+}
+
+.zones-top span:not(:last-child)::after,
+.zones-bottom span:not(:last-child)::after {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-right-width: 1px;
+}
+
+.zones-left,
+.zones-right {
+  top: 30px;
+  bottom: 30px;
   flex-direction: column;
 }
 
-.zones-top span,
-.zones-left span {
-  position: relative;
-  flex: 1;
+.zones-left {
+  left: 0;
+  width: 36px;
 }
 
-.zones-top span {
-  text-align: center;
+.zones-right {
+  right: 0;
+  width: 30px;
 }
 
-.zones-left span {
+.zones-left span:not(:last-child)::after,
+.zones-right span:not(:last-child)::after {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-bottom-width: 1px;
+}
+
+/* Na úzké obrazovce jen horní zóny 1–4 a úzký okraj. */
+@media (width <= 640px) {
+  .drawing-format {
+    padding: 30px 8px 8px;
+  }
+
+  .zones-top {
+    left: 8px;
+    right: 8px;
+  }
+
+  .zones-top span:nth-child(n + 5),
+  .zones-bottom,
+  .zones-left,
+  .zones-right,
+  .zones-top span:nth-child(4)::after {
+    display: none;
+  }
+}
+
+.app-header {
   display: flex;
   align-items: center;
-}
-
-.zones-top span:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  top: -5px;
-  height: 18px;
-  border-right: 1px solid var(--line);
-  opacity: 0.6;
-}
-
-.zones-left span:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: -14px;
-  width: 30px;
-  border-bottom: 1px solid var(--line);
-  opacity: 0.6;
+  padding: var(--space-5) var(--space-6) 0;
 }
 
 .brand {
